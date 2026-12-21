@@ -1,5 +1,5 @@
 /* Guarda o app no aparelho para funcionar sem internet. Mude VERSAO a cada atualização. */
-const VERSAO = 'estudos2027-v6';
+const VERSAO = 'estudos2027-v7';
 const ARQUIVOS = ['./', 'index.html', 'estilo.css', 'app.js', 'conteudo.js', 'manifest.webmanifest',
   'icon-192.png', 'icon-512.png', 'icon-maskable-512.png', 'apple-touch-icon.png'];
 self.addEventListener('install', e => { e.waitUntil(caches.open(VERSAO).then(c => c.addAll(ARQUIVOS)).then(() => self.skipWaiting())); });

@@ -75,3 +75,5 @@ select{font:inherit;padding:9px;border-radius:10px;border:1px solid var(--borda)
 .vazio{text-align:center;padding:30px 10px;color:var(--suave)}
 
 @media (prefers-color-scheme:dark){.btn{background:var(--ouro);color:var(--azul)}.btn.sec{background:var(--caixa);color:var(--ouro)}.chip.on{background:var(--ouro);color:var(--azul)}.selo{color:var(--ouro)}}
+.explica{margin-top:8px;padding:10px 12px;border-radius:8px;background:var(--caixa);border-left:4px solid var(--ouro);font-size:15px;white-space:pre-line}
+.explica-t{font-weight:700;color:var(--acento);margin-bottom:2px}

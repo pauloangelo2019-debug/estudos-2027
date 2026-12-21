@@ -243,9 +243,11 @@ function cartaoQuestao(x, o = {}) {
 function corrigir(el, q, v) {
   const ops = [...el.querySelectorAll('.op')];
   ops.forEach(z => { z.disabled = true; z.classList.remove('marcada'); const zv = q.ce ? z.dataset.v : +z.dataset.v; if (zv === q.a) z.classList.add('certa'); else if (zv === v) z.classList.add('errada'); });
-  const ok = v === q.a, resp = q.ce ? (q.a === 'C' ? 'Certo' : 'Errado') : 'letra ' + LETRAS[q.a];
+  const ok = v === q.a, resp = q.ce ? (q.a === 'C' ? 'Certo' : 'Errado') : 'a letra ' + LETRAS[q.a];
   const em = v === undefined || v === null;
-  el.querySelector('.fb').innerHTML = `<div class="coment ${ok ? 'ok' : 'erro'}">${em ? 'Em branco. ' : ok ? 'Você acertou! ' : 'Resposta certa: ' + resp + '. '}${q.c ? esc(q.c.charAt(0).toUpperCase() + q.c.slice(1)) + '.' : ''}</div>`;
+  const cab = em ? 'Em branco. A resposta certa é ' + resp + '.' : ok ? 'Você acertou! A resposta é ' + resp + '.' : 'Você errou. A resposta certa é ' + resp + '.';
+  const expl = q.x || (q.c ? q.c.charAt(0).toUpperCase() + q.c.slice(1) + '.' : '');
+  el.querySelector('.fb').innerHTML = `<div class="coment ${ok ? 'ok' : 'erro'}"><b>${esc(cab)}</b></div>` + (expl ? `<div class="explica"><div class="explica-t">Por quê?</div>${esc(expl)}</div>` : '');
 }
 
 /* ---------- QUESTÕES ---------- */
