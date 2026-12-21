@@ -1,0 +1,393 @@
+'use strict';
+/* Estudos 2027 — app de estudos offline (PWA). Todo o progresso fica salvo no próprio aparelho. */
+const C = window.CONTEUDO;
+const $ = (s, el = document) => el.querySelector(s);
+const tela = $('#tela');
+const esc = t => String(t).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const LETRAS = 'abcde';
+
+/* ---------- índice do conteúdo ---------- */
+const LICOES = {};      // id -> lição
+const ORDEM = [];       // ids na ordem das apostilas
+const QUESTOES = [];    // todas as questões {key, q, licao, materia, fase}
+C.fases.forEach(f => {
+  f.materias.forEach(m => m.licoes.forEach(l => {
+    l.fase = f; l.materia = m; LICOES[l.id] = l; ORDEM.push(l.id);
+    l.q.forEach(q => QUESTOES.push({ key: l.id + '-' + q.n, q, licao: l, materia: m.nome, fase: f }));
+  }));
+  const s = f.simulado; s.fase = f; s.materia = { nome: 'Simulado' }; LICOES[s.id] = s;
+});
+const MATERIAS = [...new Set(QUESTOES.map(x => x.materia))];
+
+/* ---------- dados salvos no aparelho ---------- */
+const CHAVE = 'estudos2027';
+let D = carregar();
+function carregar() {
+  try { const d = JSON.parse(localStorage.getItem(CHAVE)); if (d && d.v === 1) return d; } catch (e) {}
+  return { v: 1, feitas: {}, resp: {}, sims: [], opc: { cebraspe: false } };
+}
+function salvar() { localStorage.setItem(CHAVE, JSON.stringify(D)); }
+function registrar(key, ok) {
+  const r = D.resp[key] || { t: 0, a: 0 };
+  r.t++; if (ok) r.a++; r.ult = ok ? 1 : 0; r.d = Date.now();
+  D.resp[key] = r; salvar();
+}
+function stats(filtro) {
+  let t = 0, a = 0, vistas = 0, total = 0;
+  QUESTOES.forEach(x => { if (filtro && !filtro(x)) return; total++; const r = D.resp[x.key]; if (r) { vistas++; t += r.t; a += r.a; } });
+  return { t, a, vistas, total, pct: t ? Math.round(100 * a / t) : null };
+}
+const erradas = () => QUESTOES.filter(x => D.resp[x.key] && D.resp[x.key].ult === 0);
+
+/* ---------- cronograma ---------- */
+const dt = s => new Date(s + 'T00:00:00');
+const hojeD = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
+const fmt = d => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
+const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
+// [início, fim, {dia da semana: [itens]}]  item = id de lição ou texto
+const SEM0 = [['P1', 'M1', 'I1', 'Diagnóstico: 20 questões de Português e 20 de Matemática no Qconcursos'],
+  ['P2', 'M2', 'I1', '20 questões mistas'], ['P3', 'M3', 'I2'], ['P4', 'M4', 'I2', '20 questões mistas'], ['P5', 'M5', 'I3'],
+  ['P6', 'M6', 'I3', '20 questões mistas'], ['P7', 'Revisão de M1 a M6', 'I4'], ['Revisão de P1 a P7', 'Revisão + caderno de erros', 'SIM-f0']];
+const CRONO = [];
+SEM0.forEach((w, i) => {
+  const ini = new Date(dt('2027-01-04').getTime() + i * 7 * 864e5), fim = new Date(ini.getTime() + 4 * 864e5);
+  CRONO.push({ ini, fim, fase: 'f0', sem: 'Semana ' + (i + 1) + ' da Fase 0', dias: { 1: [w[0]], 2: [w[1]], 3: [w[0]], 4: [w[1]], 5: [w[2]].concat(w[3] ? [w[3]] : []) } });
+});
+// Fase 1: cada matéria tem seus períodos
+const F1 = {
+  1: [['P8', '03-01'], ['P9', '03-15'], ['P10', '03-29'], ['P11', '04-12'], ['P12', '04-26'], ['P13', '05-10'], ['P14', '05-24'], ['Revisão de Português + simulado da Parte 1', '06-07']],
+  2: [['R1', '03-01'], ['R2', '03-15'], ['R3', '03-29'], ['R4', '04-12'], ['R5', '04-26'], ['R6', '05-10'], ['Revisão de R1 a R6', '05-24'], ['Revisão de Raciocínio Lógico + simulado da Parte 1', '06-07']],
+  c: [['C1', '03-01'], ['C2', '03-15'], ['C3', '04-12'], ['C4', '04-26'], ['C5', '05-10'], ['C6', '05-31'], ['Revisão de Direito Constitucional', '06-14']],
+  i: [['I5', '03-01'], ['I6', '03-29'], ['I7', '05-03'], ['I8', '05-31'], ['Revisão de Informática + simulado da Parte 2', '06-21']],
+  a: [['A1', '03-01'], ['A2', '03-15'], ['A3', '03-29'], ['A4', '04-19'], ['A5', '05-17'], ['A6', '05-31'], ['Revisão de Direito Administrativo + simulado da Parte 2', '06-21']],
+  e: [['E1', '03-01'], ['E2', '04-12'], ['E3', '05-24'], ['Revisão de Ética + simulado da Parte 2', '06-21']]
+};
+function vigente(lista, d) { let r = null; lista.forEach(([it, ini]) => { if (d >= dt('2027-' + ini)) r = it; }); return r; }
+const F2 = [['07-05', 'AD1', 'AR1', 'L1'], ['07-19', 'AD2', 'AR2', 'L2'], ['08-02', 'AD3', 'AR3', 'L3'], ['08-16', 'AD4', 'AR4', 'L4']];
+function tarefasDoDia(d) {
+  const w = d.getDay(); if (w === 0 || w === 6) return { fim: true };
+  for (const s of CRONO) if (d >= s.ini && d <= s.fim) return { fase: 'f0', titulo: s.sem, itens: s.dias[w] };
+  if (d >= dt('2027-03-01') && d <= dt('2027-06-25')) {
+    const ini = dt('2027-03-01'), sem = Math.floor((d - ini) / 6048e5) + 1;
+    const b2 = { 1: vigente(F1.c, d), 2: vigente(F1.i, d), 3: vigente(F1.a, d), 4: vigente(F1.e, d) };
+    let itens;
+    if (w === 5) itens = ['30 questões misturadas da semana', 'Correção e reforço da matéria mais fraca'];
+    else itens = [vigente(F1[w % 2 ? 1 : 2], d), b2[w]];
+    if (w === 5 && d >= dt('2027-06-21')) itens = ['SIM-f1a', 'SIM-f1b'];
+    return { fase: 'f1', titulo: 'Semana ' + sem + ' da Fase 1', itens };
+  }
+  if (d >= dt('2027-07-05') && d <= dt('2027-08-27')) {
+    let p = F2[0]; F2.forEach(x => { if (d >= dt('2027-' + x[0])) p = x; });
+    const sem = Math.floor((d - dt('2027-07-05')) / 6048e5) + 1;
+    const rev = { 1: 'Questões de Português', 2: 'Questões de Raciocínio Lógico', 3: 'Questões de Direito Constitucional ou Administrativo', 4: 'Questões de Informática ou Ética' };
+    let itens = w === 5 ? [p[3], '30 questões misturadas e correção'] : [w % 2 ? p[1] : p[2], rev[w]];
+    if (w === 5 && p[0] === '08-16' && d >= dt('2027-08-27')) itens = ['L4', 'SIM-f2'];
+    return { fase: 'f2', titulo: 'Semana ' + sem + ' da Fase 2', itens };
+  }
+  if (d < dt('2027-01-04')) return { antes: true };
+  if (d > dt('2027-08-27')) return { depois: true };
+  return { pausa: true };
+}
+
+/* ---------- navegação ---------- */
+const rotas = { hoje: telaHoje, estudar: telaEstudar, fase: telaFase, licao: telaLicao, questoes: telaQuestoes, treino: telaTreino, simulado: telaSimulado, progresso: telaProgresso, backup: telaBackup };
+let aoSair = null;
+function ir() {
+  if (aoSair) { aoSair(); aoSair = null; }
+  const [nome, ...args] = (location.hash.replace(/^#\/?/, '') || 'hoje').split('/').map(decodeURIComponent);
+  const f = rotas[nome] || telaHoje;
+  const aba = { fase: 'estudar', licao: 'estudar', treino: 'questoes', simulado: 'questoes', backup: 'progresso' }[nome] || nome;
+  document.querySelectorAll('.abas a').forEach(a => a.classList.toggle('ativa', a.dataset.aba === aba));
+  $('#voltar').hidden = !['fase', 'licao', 'treino', 'simulado', 'backup'].includes(nome);
+  tela.innerHTML = ''; window.scrollTo(0, 0);
+  f(...args);
+}
+function titulo(t) { $('#titulo').textContent = t; document.title = t === 'Estudos 2027' ? t : t + ' · Estudos 2027'; }
+$('#voltar').addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = '#/hoje'));
+window.addEventListener('hashchange', ir);
+function h(html) { tela.insertAdjacentHTML('beforeend', html); }
+
+function linhaLicao(id, extra) {
+  const l = LICOES[id];
+  if (!l) return `<div class="item"><span class="selo">•</span><div class="info"><div class="t">${esc(id)}</div>${extra ? `<div class="s">${esc(extra)}</div>` : ''}</div></div>`;
+  const feito = D.feitas[id];
+  const ehSim = id.startsWith('SIM');
+  return `<a class="item" href="#/${ehSim ? 'simulado' : 'licao'}/${id}"><span class="selo ${feito ? 'feito' : ''}">${feito ? '✓' : ehSim ? '★' : esc(id)}</span>
+    <div class="info"><div class="t">${esc(ehSim ? l.titulo : l.titulo)}</div><div class="s">${esc(extra || (ehSim ? l.fase.nome : l.materia.nome + ' · ' + l.fase.nome))}</div></div><span class="seta">›</span></a>`;
+}
+
+/* ---------- HOJE ---------- */
+function telaHoje() {
+  titulo('Estudos 2027');
+  const d = hojeD(), t = tarefasDoDia(d);
+  const dataTxt = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+  h(`<div class="cartao"><div class="suave peq">${esc(dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1))}</div><h2 style="margin-top:2px">${esc(saudacao())}, Paulo!</h2><div id="resumo" class="peq suave"></div></div>`);
+  const r = $('#resumo');
+  if (t.antes) {
+    const dias = Math.round((dt('2027-01-04') - d) / 864e5);
+    r.textContent = `Faltam ${dias} ${dias === 1 ? 'dia' : 'dias'} para começar o plano (segunda, 4 de janeiro). Já dá para dar uma olhada na primeira semana abaixo.`;
+    semana(dt('2027-01-04'));
+  } else if (t.fim) {
+    r.textContent = 'Hoje é fim de semana: dia de descanso. Se quiser, revise as questões que você errou.';
+    const prox = new Date(d); while (prox.getDay() !== 1) prox.setDate(prox.getDate() + 1);
+    semana(prox, 'Próxima semana');
+  } else if (t.pausa) {
+    r.textContent = 'Semana de revisão livre entre as fases. Aproveite para refazer as questões que você errou e reler as lições mais difíceis.';
+  } else if (t.depois) {
+    r.textContent = 'Você chegou ao fim das apostilas! Agora repita o ciclo com 70% do tempo em questões e 30% em teoria até o edital sair.';
+  } else {
+    r.textContent = t.titulo + '. Siga a rotina de 2 horas: lição + videoaula, exercícios, questões e caderno de erros.';
+    h(`<h2 class="secao">Para estudar hoje</h2>`);
+    h(t.itens.map(x => linhaLicao(x)).join(''));
+    const seg = new Date(d); seg.setDate(d.getDate() - (d.getDay() - 1));
+    semana(seg);
+  }
+  const e = erradas().length;
+  h(`<h2 class="secao">Revisão</h2>`);
+  h(`<a class="item" href="#/treino/erros"><span class="selo">${e}</span><div class="info"><div class="t">Refazer questões que errei</div><div class="s">${e ? 'Seu caderno de erros dentro do app' : 'Nenhuma pendente por enquanto'}</div></div><span class="seta">›</span></a>`);
+  h(`<a class="item" href="#/treino/misto"><span class="selo">10</span><div class="info"><div class="t">Treino rápido</div><div class="s">10 questões sorteadas do que você já estudou</div></div><span class="seta">›</span></a>`);
+  const prox = ORDEM.find(id => !D.feitas[id]);
+  if (prox) { h(`<h2 class="secao">Próxima lição não concluída</h2>`); h(linhaLicao(prox)); }
+}
+function saudacao() { const hr = new Date().getHours(); return hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite'; }
+function semana(seg, rotulo) {
+  const hoje = hojeD().getTime();
+  let html = '';
+  for (let i = 0; i < 5; i++) {
+    const d = new Date(seg); d.setDate(seg.getDate() + i);
+    const t = tarefasDoDia(d); if (!t.itens) continue;
+    const ids = t.itens.filter(x => LICOES[x]);
+    const txt = t.itens.map(x => LICOES[x] ? x + ' ' + LICOES[x].titulo : x).join(' · ');
+    const feito = ids.length && ids.every(x => D.feitas[x]);
+    const alvo = ids[0];
+    html += `<${alvo ? `a href="#/${alvo.startsWith('SIM') ? 'simulado' : 'licao'}/${alvo}"` : 'div'} class="item tarefa"><span class="dia ${d.getTime() === hoje ? 'hoje' : ''}">${DIAS[i + 1]}<br><span class="peq">${d.getDate()}/${d.getMonth() + 1}</span></span>
+      <div class="info s" style="color:var(--texto);font-size:14px">${esc(txt)}</div>${feito ? '<span class="selo feito">✓</span>' : ''}</${alvo ? 'a' : 'div'}>`;
+  }
+  if (html) { h(`<h2 class="secao">${esc(rotulo || 'Esta semana')}</h2><div class="semana">${html}</div>`); }
+}
+
+/* ---------- ESTUDAR ---------- */
+function telaEstudar() {
+  titulo('Estudar');
+  C.fases.forEach(f => {
+    const ids = f.materias.flatMap(m => m.licoes.map(l => l.id));
+    const feitas = ids.filter(id => D.feitas[id]).length;
+    h(`<a class="item" href="#/fase/${f.id}"><div class="info"><div class="t">${esc(f.nome)}: ${esc(f.desc)}</div>
+      <div class="s">${esc(f.periodo)} de 2027 · ${feitas} de ${ids.length} lições concluídas</div><div class="barra verde"><i style="width:${100 * feitas / ids.length}%"></i></div></div><span class="seta">›</span></a>`);
+  });
+  h(`<div class="aviso">As lições seguem as apostilas em PDF do seu plano. Toque em uma fase para ver as matérias, a teoria, as videoaulas e os exercícios.</div>`);
+}
+function blocos(lista) {
+  return lista.map(b => {
+    if (b[0] === 'h') return `<h3>${esc(b[1])}</h3>`;
+    if (b[0] === 'p') return `<p>${esc(b[1])}</p>`;
+    if (b[0] === 'ul') return `<ul>${b[1].map(x => `<li>${esc(x)}</li>`).join('')}</ul>`;
+    if (b[0] === 'box') return `<div class="caixa">${esc(b[1])}</div>`;
+    if (b[0] === 'v') return video(b[1], b[2]);
+    if (b[0] === 'table') return `<div class="tabela"><table><tr>${b[1][0].map(x => `<th>${esc(x)}</th>`).join('')}</tr>${b[1].slice(1).map(r => `<tr>${r.map(x => `<td>${esc(x)}</td>`).join('')}</tr>`).join('')}</table></div>`;
+    return '';
+  }).join('');
+}
+function video(t, u) {
+  if (!/^https:\/\//.test(u)) return '';
+  const yt = /youtube\.com|youtu\.be/.test(u);
+  return `<a class="video" href="${esc(u)}" target="_blank" rel="noopener"><span class="play ${yt ? '' : 'lei'}">${yt ? '▶' : '§'}</span><div><div style="font-weight:600">${esc(t)}</div><div class="peq suave">${yt ? 'Abrir no YouTube' : 'Abrir o texto oficial'}</div></div></a>`;
+}
+function telaFase(id) {
+  const f = C.fases.find(x => x.id === id); if (!f) return telaEstudar();
+  titulo(f.nome);
+  h(`<div class="cartao"><h2>${esc(f.desc)}</h2><div class="peq suave">${esc(f.periodo)} de 2027</div></div>`);
+  f.materias.forEach(m => {
+    const st = stats(x => x.materia === m.nome && x.fase === f);
+    h(`<h2 class="secao">${esc(m.nome)}${st.pct !== null ? ` · ${st.pct}% de acertos` : ''}</h2>`);
+    h(m.licoes.map(l => linhaLicao(l.id, `${l.q.length} exercícios · ${l.videos.length} ${l.videos.length === 1 ? 'link' : 'links'}`)).join(''));
+  });
+  h(`<h2 class="secao">Simulado</h2>`); h(linhaLicao(f.simulado.id, `${f.simulado.q.length} questões com cronômetro`));
+  h(`<h2 class="secao">Como usar esta fase</h2><div class="cartao licao">${blocos(f.intro)}</div>`);
+}
+function telaLicao(id) {
+  const l = LICOES[id]; if (!l || id.startsWith('SIM')) return telaEstudar();
+  titulo(l.id + ': ' + l.titulo);
+  h(`<div class="peq suave" style="margin:0 2px 8px">${esc(l.fase.nome)} · ${esc(l.materia.nome)}</div><h2 style="margin:0 2px 10px;font-size:21px">${esc(l.titulo)}</h2>`);
+  if (l.videos.length) h(`<h2 class="secao">Videoaulas e links</h2>` + l.videos.map(v => video(v[0], v[1])).join(''));
+  h(`<h2 class="secao">Teoria</h2><div class="cartao licao">${blocos(l.blocos)}</div>`);
+  h(`<h2 class="secao">Exercícios (${l.q.length})</h2><div id="qs"></div>`);
+  const qs = $('#qs');
+  l.q.forEach(q => qs.appendChild(cartaoQuestao({ key: l.id + '-' + q.n, q, licao: l }, { num: q.n })));
+  const i = ORDEM.indexOf(id), prox = ORDEM[i + 1];
+  h(`<div class="btns" style="margin-top:16px"><button class="btn largo ${D.feitas[id] ? 'sec' : 'ok'}" id="marcar"></button></div>`);
+  const b = $('#marcar');
+  const atual = () => { b.textContent = D.feitas[id] ? '✓ Lição concluída (toque para desmarcar)' : 'Marcar lição como concluída'; b.className = 'btn largo ' + (D.feitas[id] ? 'sec' : 'ok'); };
+  atual();
+  b.addEventListener('click', () => { if (D.feitas[id]) delete D.feitas[id]; else D.feitas[id] = Date.now(); salvar(); atual(); });
+  if (prox && LICOES[prox].fase === l.fase) h(`<h2 class="secao">Próxima lição</h2>` + linhaLicao(prox));
+}
+
+/* ---------- cartão de questão ---------- */
+// modo imediato: corrige ao tocar. modo prova: só marca (correção no fim).
+function cartaoQuestao(x, o = {}) {
+  const q = x.q, el = document.createElement('div'); el.className = 'q';
+  const tag = o.tag ? `<div class="tag">${esc(o.tag)}</div><br>` : '';
+  el.innerHTML = `${tag}<div class="enun">${o.num ? esc(o.num) + '. ' : ''}${q.ce ? '<span class="suave">Julgue: </span>' : ''}${esc(q.t)}</div>` +
+    (q.ce ? `<div class="ce"><button class="op" data-v="C">Certo</button><button class="op" data-v="E">Errado</button></div>`
+      : q.o.map((t, i) => `<button class="op" data-v="${i}"><span class="l">${LETRAS[i]})</span><span>${esc(t)}</span></button>`).join('')) + `<div class="fb"></div>`;
+  const ops = [...el.querySelectorAll('.op')];
+  ops.forEach(b => b.addEventListener('click', () => {
+    const v = q.ce ? b.dataset.v : +b.dataset.v;
+    if (o.prova) { ops.forEach(z => z.classList.remove('marcada')); b.classList.add('marcada'); o.prova(v); return; }
+    corrigir(el, q, v); registrar(x.key, v === q.a); if (o.depois) o.depois(v === q.a);
+  }));
+  return el;
+}
+function corrigir(el, q, v) {
+  const ops = [...el.querySelectorAll('.op')];
+  ops.forEach(z => { z.disabled = true; z.classList.remove('marcada'); const zv = q.ce ? z.dataset.v : +z.dataset.v; if (zv === q.a) z.classList.add('certa'); else if (zv === v) z.classList.add('errada'); });
+  const ok = v === q.a, resp = q.ce ? (q.a === 'C' ? 'Certo' : 'Errado') : 'letra ' + LETRAS[q.a];
+  const em = v === undefined || v === null;
+  el.querySelector('.fb').innerHTML = `<div class="coment ${ok ? 'ok' : 'erro'}">${em ? 'Em branco. ' : ok ? 'Você acertou! ' : 'Resposta certa: ' + resp + '. '}${q.c ? esc(q.c.charAt(0).toUpperCase() + q.c.slice(1)) + '.' : ''}</div>`;
+}
+
+/* ---------- QUESTÕES ---------- */
+let filtroMat = null, soCE = false;
+function telaQuestoes() {
+  titulo('Questões');
+  const e = erradas().length;
+  h(`<h2 class="secao" style="margin-top:4px">Treinar</h2>`);
+  h(`<div class="cartao"><div class="peq suave">Matéria</div><div class="chips" id="chips"></div>
+     <label class="opcao"><input type="checkbox" id="soce" ${soCE ? 'checked' : ''}> Só itens Certo ou Errado (estilo Cebraspe)</label>
+     <div class="btns"><a class="btn" id="ir10">Treinar 10 questões</a><a class="btn sec" id="irtodas">Todas desta matéria</a></div></div>`);
+  const ch = $('#chips');
+  const pinta = () => { ch.innerHTML = [null, ...MATERIAS].map(m => `<button class="chip ${m === filtroMat ? 'on' : ''}" data-m="${esc(m || '')}">${esc(m || 'Todas')}</button>`).join(''); };
+  pinta();
+  ch.addEventListener('click', ev => { const b = ev.target.closest('.chip'); if (!b) return; filtroMat = b.dataset.m || null; pinta(); });
+  $('#soce').addEventListener('change', ev => { soCE = ev.target.checked; });
+  const go = n => { location.hash = `#/treino/${encodeURIComponent(filtroMat || 'todas')}/${n}/${soCE ? 'ce' : 'tudo'}`; };
+  $('#ir10').addEventListener('click', () => go(10)); $('#irtodas').addEventListener('click', () => go(0));
+  h(`<a class="item" href="#/treino/erros"><span class="selo">${e}</span><div class="info"><div class="t">Refazer questões que errei</div><div class="s">Some da lista quando você acerta</div></div><span class="seta">›</span></a>`);
+  h(`<h2 class="secao">Simulados com cronômetro</h2>`);
+  C.fases.forEach(f => {
+    const ult = D.sims.filter(s => s.id === f.simulado.id).pop();
+    h(linhaLicao(f.simulado.id, `${f.simulado.q.length} questões · ${minutos(f.simulado)} min${ult ? ` · último: ${ult.acertos}/${ult.total}` : ''}`));
+  });
+  h(`<div class="aviso">Total no app: ${QUESTOES.length + C.fases.reduce((s, f) => s + f.simulado.q.length, 0)} questões das apostilas. Para mais treino, continue usando o Qconcursos como diz o plano.</div>`);
+}
+const minutos = s => { const m = (s.blocos.map(b => b[1]).join(' ').match(/em até (\d+) minutos/) || [])[1]; return +m || Math.round(s.q.length * 3); };
+function embaralhar(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
+function telaTreino(tipo, n, ce) {
+  let lista, nome;
+  if (tipo === 'erros') { lista = erradas(); nome = 'Refazer erros'; }
+  else if (tipo === 'misto') {
+    const estudadas = QUESTOES.filter(x => D.feitas[x.licao.id] || D.resp[x.key]);
+    lista = embaralhar(estudadas.length >= 10 ? estudadas : QUESTOES.filter(x => x.fase.id === 'f0')).slice(0, 10); nome = 'Treino rápido';
+  } else {
+    lista = QUESTOES.filter(x => (tipo === 'todas' || x.materia === tipo) && (ce !== 'ce' || x.q.ce));
+    lista = +n ? embaralhar(lista).slice(0, +n) : lista; nome = tipo === 'todas' ? 'Treino' : tipo;
+  }
+  titulo(nome);
+  if (!lista.length) { h(`<div class="vazio">${tipo === 'erros' ? 'Nenhuma questão errada para refazer. Muito bem!' : 'Nenhuma questão encontrada com esse filtro.'}</div>`); return; }
+  let feitas = 0, acertos = 0;
+  h(`<div class="relogio"><span id="placar">0 de ${lista.length}</span><span id="acertos">0 acertos</span></div><div id="qs"></div>`);
+  const qs = $('#qs');
+  lista.forEach((x, i) => qs.appendChild(cartaoQuestao(x, {
+    num: i + 1, tag: x.licao.id + ' · ' + x.materia,
+    depois: ok => { feitas++; if (ok) acertos++; $('#placar').textContent = `${feitas} de ${lista.length}`; $('#acertos').textContent = `${acertos} ${acertos === 1 ? 'acerto' : 'acertos'}`; if (feitas === lista.length) fimTreino(acertos, lista.length); }
+  })));
+}
+function fimTreino(a, t) {
+  h(`<div class="cartao" style="text-align:center"><div class="num">${Math.round(100 * a / t)}%</div><div>${a} de ${t} certas</div>
+    <div class="btns" style="justify-content:center"><a class="btn" href="#/questoes">Voltar às questões</a>${erradas().length ? '<a class="btn sec" href="#/treino/erros">Refazer erros</a>' : ''}</div></div>`);
+}
+
+/* ---------- SIMULADO ---------- */
+function telaSimulado(id) {
+  const s = LICOES[id]; if (!s) return telaQuestoes();
+  titulo(s.titulo);
+  const min = minutos(s);
+  h(`<div class="cartao licao">${blocos(s.blocos)}${(s.fase.fim || []).length ? `<div class="caixa">${esc(s.fase.fim[0])}</div>` : ''}</div>`);
+  const temCE = s.q.some(q => q.ce);
+  h(`<div class="cartao"><div>${s.q.length} questões · ${min} minutos</div>${temCE ? `<label class="opcao"><input type="checkbox" id="cb" ${D.opc.cebraspe ? 'checked' : ''}> Correção estilo Cebraspe: cada item Certo/Errado errado anula um certo</label>` : ''}
+    <div class="btns"><button class="btn largo" id="comecar">Começar simulado</button></div></div>`);
+  const hist = D.sims.filter(x => x.id === id);
+  if (hist.length) h(`<h2 class="secao">Suas tentativas</h2>` + hist.slice(-5).reverse().map(x => `<div class="item"><span class="selo">${Math.round(100 * x.acertos / x.total)}%</span><div class="info"><div class="t">${x.acertos} de ${x.total} certas</div><div class="s">${new Date(x.d).toLocaleDateString('pt-BR')} · ${Math.round(x.seg / 60)} min</div></div></div>`).join(''));
+  if (temCE) $('#cb').addEventListener('change', ev => { D.opc.cebraspe = ev.target.checked; salvar(); });
+  $('#comecar').addEventListener('click', () => prova(s, min));
+}
+function prova(s, min) {
+  tela.innerHTML = ''; window.scrollTo(0, 0);
+  const resp = {}, ini = Date.now(), limite = min * 60;
+  h(`<div class="relogio"><span id="rest"></span><span id="marc">0/${s.q.length} marcadas</span></div><div id="qs"></div><button class="btn largo ok" id="entregar">Entregar e corrigir</button>`);
+  const qs = $('#qs'), cards = [];
+  s.q.forEach(q => { const c = cartaoQuestao({ key: s.id + '-' + q.n, q, licao: s }, { num: q.n, prova: v => { resp[q.n] = v; $('#marc').textContent = `${Object.keys(resp).length}/${s.q.length} marcadas`; } }); cards.push(c); qs.appendChild(c); });
+  const tic = () => { const r = limite - Math.floor((Date.now() - ini) / 1000); const el = $('#rest'); if (!el) return; el.textContent = r >= 0 ? `⏱ ${Math.floor(r / 60)}:${String(r % 60).padStart(2, '0')} restantes` : `⏱ tempo esgotado (+${Math.floor(-r / 60)} min)`; };
+  tic(); const iv = setInterval(tic, 1000); aoSair = () => clearInterval(iv);
+  $('#entregar').addEventListener('click', () => {
+    const faltam = s.q.length - Object.keys(resp).length;
+    if (faltam && !$('#entregar').dataset.conf) { $('#entregar').dataset.conf = 1; $('#entregar').textContent = `Faltam ${faltam} em branco. Toque de novo para entregar.`; return; }
+    clearInterval(iv); aoSair = null;
+    let a = 0, errCE = 0, ceCert = 0;
+    s.q.forEach((q, i) => { const v = resp[q.n]; const ok = v === q.a; if (ok) a++; if (q.ce && ok) ceCert++; if (q.ce && v !== undefined && !ok) errCE++; if (v !== undefined) registrar(s.id + '-' + q.n, ok); corrigir(cards[i], q, v); });
+    const seg = Math.round((Date.now() - ini) / 1000);
+    D.sims.push({ id: s.id, d: Date.now(), acertos: a, total: s.q.length, seg }); salvar();
+    $('#entregar').remove(); $('.relogio').remove();
+    const pct = Math.round(100 * a / s.q.length);
+    const meta = (s.blocos.map(b => b[1]).join(' ').match(/Meta: (\d+)%/) || [])[1];
+    const liq = D.opc.cebraspe && s.q.some(q => q.ce) ? `<div class="peq suave">Pontuação estilo Cebraspe nos itens Certo/Errado: ${ceCert - errCE} (acertos ${ceCert} − erros ${errCE})</div>` : '';
+    qs.insertAdjacentHTML('beforebegin', `<div class="cartao" style="text-align:center"><div class="num">${pct}%</div><div>${a} de ${s.q.length} certas em ${Math.round(seg / 60)} min</div>${liq}
+      ${meta ? `<div class="peq" style="margin-top:6px;color:${pct >= +meta ? 'var(--ok)' : 'var(--aviso)'}">${pct >= +meta ? 'Meta de ' + meta + '% atingida!' : 'A meta é ' + meta + '%. Revise as lições com mais erros.'}</div>` : ''}
+      <div class="peq suave" style="margin-top:6px">A correção de cada questão está logo abaixo.</div></div>`);
+    window.scrollTo(0, 0);
+  });
+}
+
+/* ---------- PROGRESSO ---------- */
+function telaProgresso() {
+  titulo('Progresso');
+  const tot = ORDEM.length, feitas = ORDEM.filter(id => D.feitas[id]).length, st = stats();
+  h(`<div class="grade"><div class="cartao"><div class="num">${feitas}<span class="peq suave">/${tot}</span></div><div class="peq">lições concluídas</div></div>
+    <div class="cartao"><div class="num">${st.t}</div><div class="peq">respostas dadas</div></div>
+    <div class="cartao"><div class="num">${st.pct === null ? '–' : st.pct + '%'}</div><div class="peq">de acertos</div></div>
+    <div class="cartao"><div class="num">${erradas().length}</div><div class="peq">no caderno de erros</div></div></div>`);
+  h(`<h2 class="secao">Acertos por matéria</h2>`);
+  const linhas = MATERIAS.map(m => ({ m, s: stats(x => x.materia === m) })).sort((a, b) => (a.s.pct ?? 101) - (b.s.pct ?? 101));
+  h(`<div class="cartao">${linhas.map(({ m, s }) => `<div style="margin-bottom:12px"><div style="display:flex;justify-content:space-between;gap:8px"><span>${esc(m)}</span><span class="peq ${s.pct === null ? 'suave' : ''}">${s.pct === null ? 'sem respostas' : s.pct + '% · ' + s.vistas + '/' + s.total + ' questões'}</span></div>
+     <div class="barra ${s.pct === null ? '' : s.pct >= 70 ? 'verde' : s.pct < 50 ? 'verm' : ''}"><i style="width:${s.pct ?? 0}%"></i></div></div>`).join('')}
+     <div class="peq suave">As matérias com menos acertos aparecem primeiro. Verde: 70% ou mais. Vermelho: menos de 50%.</div></div>`);
+  if (D.sims.length) {
+    h(`<h2 class="secao">Simulados feitos</h2>`);
+    h(D.sims.slice().reverse().map(x => `<div class="item"><span class="selo">${Math.round(100 * x.acertos / x.total)}%</span><div class="info"><div class="t">${esc(LICOES[x.id] ? LICOES[x.id].titulo : x.id)}</div><div class="s">${x.acertos} de ${x.total} · ${new Date(x.d).toLocaleDateString('pt-BR')}</div></div></div>`).join(''));
+  }
+  h(`<h2 class="secao">Seus dados</h2><a class="item" href="#/backup"><span class="selo">⇅</span><div class="info"><div class="t">Copiar progresso para outro aparelho</div><div class="s">O progresso fica salvo neste aparelho. Use isto para levar ao celular, tablet ou notebook.</div></div><span class="seta">›</span></a>`);
+}
+function telaBackup() {
+  titulo('Copiar progresso');
+  h(`<div class="cartao"><h2>1. No aparelho de origem</h2><p class="peq">Toque para gerar o código do seu progresso. Depois copie e mande para você mesmo (WhatsApp, e-mail ou Google Drive).</p>
+    <div class="btns"><button class="btn" id="gerar">Gerar código</button><button class="btn sec" id="baixar">Baixar arquivo</button></div>
+    <textarea id="cod" readonly style="width:100%;height:90px;margin-top:10px;font:12px monospace;border-radius:8px;border:1px solid var(--borda);background:var(--caixa);color:var(--texto);display:none"></textarea></div>
+    <div class="cartao"><h2>2. No aparelho de destino</h2><p class="peq">Cole aqui o código (ou escolha o arquivo) e toque em Restaurar. Isso substitui o progresso deste aparelho.</p>
+    <textarea id="cola" style="width:100%;height:90px;font:12px monospace;border-radius:8px;border:1px solid var(--borda);background:var(--cartao);color:var(--texto)" placeholder="Cole o código aqui"></textarea>
+    <div class="btns"><button class="btn" id="rest">Restaurar</button><label class="btn sec">Escolher arquivo<input type="file" id="arq" accept=".json,application/json,text/plain" hidden></label></div><div id="msg" class="peq" style="margin-top:8px"></div></div>
+    <div class="cartao"><h2>Apagar tudo</h2><p class="peq">Zera lições concluídas, respostas e simulados deste aparelho.</p><button class="btn sec" id="zerar">Apagar meu progresso</button></div>`);
+  const cod = $('#cod'), msg = $('#msg');
+  $('#gerar').addEventListener('click', async () => {
+    cod.style.display = 'block'; cod.value = JSON.stringify(D); cod.select();
+    try { await navigator.clipboard.writeText(cod.value); $('#gerar').textContent = 'Copiado!'; } catch (e) { $('#gerar').textContent = 'Selecione e copie o texto abaixo'; }
+  });
+  $('#baixar').addEventListener('click', () => {
+    const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(D)], { type: 'application/json' }));
+    a.download = 'estudos2027-progresso-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+  });
+  const restaurar = txt => {
+    try { const d = JSON.parse(txt); if (!d || d.v !== 1 || typeof d.feitas !== 'object' || typeof d.resp !== 'object') throw 0; D = d; D.sims = D.sims || []; D.opc = D.opc || {}; salvar(); msg.style.color = 'var(--ok)'; msg.textContent = 'Progresso restaurado!'; }
+    catch (e) { msg.style.color = 'var(--erro)'; msg.textContent = 'Código inválido. Confira se copiou o texto inteiro.'; }
+  };
+  $('#rest').addEventListener('click', () => restaurar($('#cola').value.trim()));
+  $('#arq').addEventListener('change', ev => { const f = ev.target.files[0]; if (f) f.text().then(restaurar); });
+  $('#zerar').addEventListener('click', ev => {
+    const b = ev.target; if (!b.dataset.conf) { b.dataset.conf = 1; b.textContent = 'Tem certeza? Toque de novo para apagar'; return; }
+    localStorage.removeItem(CHAVE); D = carregar(); b.textContent = 'Progresso apagado'; b.disabled = true;
+  });
+}
+
+/* ---------- início ---------- */
+ir();
+if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
