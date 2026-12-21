@@ -71,42 +71,42 @@ const SEM0 = [['P1', 'M1', 'I1', 'Diagnóstico: 20 questões de Português e 20 
   ['P6', 'M6', 'I3', '20 questões mistas'], ['P7', 'Revisão de M1 a M6', 'I4'], ['Revisão de P1 a P7', 'Revisão + caderno de erros', 'SIM-f0']];
 const CRONO = [];
 SEM0.forEach((w, i) => {
-  const ini = new Date(dt('2027-01-04').getTime() + i * 7 * 864e5), fim = new Date(ini.getTime() + 4 * 864e5);
+  const ini = new Date(dt('2027-01-11').getTime() + i * 7 * 864e5), fim = new Date(ini.getTime() + 4 * 864e5);
   CRONO.push({ ini, fim, fase: 'f0', sem: 'Semana ' + (i + 1) + ' da Fase 0', dias: { 1: [w[0]], 2: [w[1]], 3: [w[0]], 4: [w[1]], 5: [w[2]].concat(w[3] ? [w[3]] : []) } });
 });
 // Fase 1: cada matéria tem seus períodos
 const F1 = {
-  1: [['P8', '03-01'], ['P9', '03-15'], ['P10', '03-29'], ['P11', '04-12'], ['P12', '04-26'], ['P13', '05-10'], ['P14', '05-24'], ['Revisão de Português + simulado da Parte 1', '06-07']],
-  2: [['R1', '03-01'], ['R2', '03-15'], ['R3', '03-29'], ['R4', '04-12'], ['R5', '04-26'], ['R6', '05-10'], ['Revisão de R1 a R6', '05-24'], ['Revisão de Raciocínio Lógico + simulado da Parte 1', '06-07']],
-  c: [['C1', '03-01'], ['C2', '03-15'], ['C3', '04-12'], ['C4', '04-26'], ['C5', '05-10'], ['C6', '05-31'], ['Revisão de Direito Constitucional', '06-14']],
-  i: [['I5', '03-01'], ['I6', '03-29'], ['I7', '05-03'], ['I8', '05-31'], ['Revisão de Informática + simulado da Parte 2', '06-21']],
-  a: [['A1', '03-01'], ['A2', '03-15'], ['A3', '03-29'], ['A4', '04-19'], ['A5', '05-17'], ['A6', '05-31'], ['Revisão de Direito Administrativo + simulado da Parte 2', '06-21']],
-  e: [['E1', '03-01'], ['E2', '04-12'], ['E3', '05-24'], ['Revisão de Ética + simulado da Parte 2', '06-21']]
+  1: [['P8', '03-08'], ['P9', '03-22'], ['P10', '04-05'], ['P11', '04-19'], ['P12', '05-03'], ['P13', '05-17'], ['P14', '05-31'], ['Revisão de Português + simulado da Parte 1', '06-14']],
+  2: [['R1', '03-08'], ['R2', '03-22'], ['R3', '04-05'], ['R4', '04-19'], ['R5', '05-03'], ['R6', '05-17'], ['Revisão de R1 a R6', '05-31'], ['Revisão de Raciocínio Lógico + simulado da Parte 1', '06-14']],
+  c: [['C1', '03-08'], ['C2', '03-22'], ['C3', '04-19'], ['C4', '05-03'], ['C5', '05-17'], ['C6', '06-07'], ['Revisão de Direito Constitucional', '06-21']],
+  i: [['I5', '03-08'], ['I6', '04-05'], ['I7', '05-10'], ['I8', '06-07'], ['Revisão de Informática + simulado da Parte 2', '06-28']],
+  a: [['A1', '03-08'], ['A2', '03-22'], ['A3', '04-05'], ['A4', '04-26'], ['A5', '05-24'], ['A6', '06-07'], ['Revisão de Direito Administrativo + simulado da Parte 2', '06-28']],
+  e: [['E1', '03-08'], ['E2', '04-19'], ['E3', '05-31'], ['Revisão de Ética + simulado da Parte 2', '06-28']]
 };
 function vigente(lista, d) { let r = null; lista.forEach(([it, ini]) => { if (d >= dt('2027-' + ini)) r = it; }); return r; }
-const F2 = [['07-05', 'AD1', 'AR1', 'L1'], ['07-19', 'AD2', 'AR2', 'L2'], ['08-02', 'AD3', 'AR3', 'L3'], ['08-16', 'AD4', 'AR4', 'L4']];
+const F2 = [['07-12', 'AD1', 'AR1', 'L1'], ['07-26', 'AD2', 'AR2', 'L2'], ['08-09', 'AD3', 'AR3', 'L3'], ['08-23', 'AD4', 'AR4', 'L4']];
 function tarefasDoDia(d) {
   const w = d.getDay(); if (w === 0 || w === 6) return { fim: true };
   for (const s of CRONO) if (d >= s.ini && d <= s.fim) return { fase: 'f0', titulo: s.sem, itens: s.dias[w] };
-  if (d >= dt('2027-03-01') && d <= dt('2027-06-25')) {
-    const ini = dt('2027-03-01'), sem = Math.floor((d - ini) / 6048e5) + 1;
+  if (d >= dt('2027-03-08') && d <= dt('2027-07-02')) {
+    const ini = dt('2027-03-08'), sem = Math.floor((d - ini) / 6048e5) + 1;
     const b2 = { 1: vigente(F1.c, d), 2: vigente(F1.i, d), 3: vigente(F1.a, d), 4: vigente(F1.e, d) };
     let itens;
     if (w === 5) itens = ['30 questões misturadas da semana', 'Correção e reforço da matéria mais fraca'];
     else itens = [vigente(F1[w % 2 ? 1 : 2], d), b2[w]];
-    if (w === 5 && d >= dt('2027-06-21')) itens = ['SIM-f1a', 'SIM-f1b'];
+    if (w === 5 && d >= dt('2027-06-28')) itens = ['SIM-f1a', 'SIM-f1b'];
     return { fase: 'f1', titulo: 'Semana ' + sem + ' da Fase 1', itens };
   }
-  if (d >= dt('2027-07-05') && d <= dt('2027-08-27')) {
+  if (d >= dt('2027-07-12') && d <= dt('2027-09-03')) {
     let p = F2[0]; F2.forEach(x => { if (d >= dt('2027-' + x[0])) p = x; });
-    const sem = Math.floor((d - dt('2027-07-05')) / 6048e5) + 1;
+    const sem = Math.floor((d - dt('2027-07-12')) / 6048e5) + 1;
     const rev = { 1: 'Questões de Português', 2: 'Questões de Raciocínio Lógico', 3: 'Questões de Direito Constitucional ou Administrativo', 4: 'Questões de Informática ou Ética' };
     let itens = w === 5 ? [p[3], '30 questões misturadas e correção'] : [w % 2 ? p[1] : p[2], rev[w]];
-    if (w === 5 && p[0] === '08-16' && d >= dt('2027-08-27')) itens = ['L4', 'SIM-f2'];
+    if (w === 5 && p[0] === '08-23' && d >= dt('2027-09-03')) itens = ['L4', 'SIM-f2'];
     return { fase: 'f2', titulo: 'Semana ' + sem + ' da Fase 2', itens };
   }
-  if (d < dt('2027-01-04')) return { antes: true };
-  if (d > dt('2027-08-27')) return { depois: true };
+  if (d < dt('2027-01-11')) return { antes: true };
+  if (d > dt('2027-09-03')) return { depois: true };
   return { pausa: true };
 }
 
@@ -146,9 +146,9 @@ function telaHoje() {
   h(`<div class="cartao"><div class="suave peq">${esc(dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1))}</div><h2 style="margin-top:2px">${esc(saudacao())}, ${esc(USUARIOS[USER].nome)}!</h2><div id="resumo" class="peq suave"></div></div>`);
   const r = $('#resumo');
   if (t.antes) {
-    const dias = Math.round((dt('2027-01-04') - d) / 864e5);
-    r.textContent = `Faltam ${dias} ${dias === 1 ? 'dia' : 'dias'} para começar o plano (segunda, 4 de janeiro). Já dá para dar uma olhada na primeira semana abaixo.`;
-    semana(dt('2027-01-04'));
+    const dias = Math.round((dt('2027-01-11') - d) / 864e5);
+    r.textContent = `Faltam ${dias} ${dias === 1 ? 'dia' : 'dias'} para começar o plano (segunda, 11 de janeiro). Já dá para dar uma olhada na primeira semana abaixo.`;
+    semana(dt('2027-01-11'));
   } else if (t.fim) {
     r.textContent = 'Hoje é fim de semana: dia de descanso. Se quiser, revise as questões que você errou.';
     const prox = new Date(d); while (prox.getDay() !== 1) prox.setDate(prox.getDate() + 1);
@@ -220,13 +220,13 @@ function telaFase(id) {
   const f = C.fases.find(x => x.id === id); if (!f) return telaEstudar();
   titulo(f.nome);
   h(`<div class="cartao"><h2>${esc(f.desc)}</h2><div class="peq suave">${esc(f.periodo)} de 2027</div></div>`);
+  h(`<h2 class="secao">Como usar esta fase</h2><div class="cartao licao">${blocos(f.intro)}</div>`);
   f.materias.forEach(m => {
     const st = stats(x => x.materia === m.nome && x.fase === f);
     h(`<h2 class="secao">${esc(m.nome)}${st.pct !== null ? ` · ${st.pct}% de acertos` : ''}</h2>`);
     h(m.licoes.map(l => linhaLicao(l.id, `${l.q.length} exercícios · ${l.videos.length} ${l.videos.length === 1 ? 'link' : 'links'}`)).join(''));
   });
   h(`<h2 class="secao">Simulado</h2>`); h(linhaLicao(f.simulado.id, `${f.simulado.q.length} questões com cronômetro`));
-  h(`<h2 class="secao">Como usar esta fase</h2><div class="cartao licao">${blocos(f.intro)}</div>`);
 }
 function telaLicao(id) {
   const l = LICOES[id]; if (!l || id.startsWith('SIM')) return telaEstudar();
