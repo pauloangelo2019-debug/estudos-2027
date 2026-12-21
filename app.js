@@ -20,8 +20,29 @@ C.fases.forEach(f => {
 const MATERIAS = [...new Set(QUESTOES.map(x => x.materia))];
 
 /* ---------- dados salvos no aparelho ---------- */
-const CHAVE = 'estudos2027';
+/* Login simples para separar os perfis da casa. Só os hashes ficam no código. */
+const USUARIOS = {
+  paulo: { nome: 'Paulo', hash: 'ffb6a97f9a282b99775487f426dc40ad5182d19d4b6405902c489c2c66656054' },
+  luana: { nome: 'Luana', hash: '6ac4fd06b6dcc00e03047d40888163e41afb771303d7414f1eedc68d0588424b' }
+};
+const SESSAO = 'estudos2027-sessao';
+let USER = USUARIOS[localStorage.getItem(SESSAO)] ? localStorage.getItem(SESSAO) : null;
+let CHAVE = 'estudos2027-' + (USER || 'ninguem');
+// progresso salvo antes do login passa a ser do Paulo
+if (localStorage.getItem('estudos2027') && !localStorage.getItem('estudos2027-paulo')) {
+  localStorage.setItem('estudos2027-paulo', localStorage.getItem('estudos2027')); localStorage.removeItem('estudos2027');
+}
 let D = carregar();
+async function hashSenha(u, s) {
+  const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('estudos2027|' + u + '|' + s));
+  return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, '0')).join('');
+}
+function entrar(u) { USER = u; localStorage.setItem(SESSAO, u); CHAVE = 'estudos2027-' + u; D = carregar(); mostrarUsuario(); }
+function sair() { localStorage.removeItem(SESSAO); USER = null; mostrarUsuario(); location.hash = '#/hoje'; ir(); }
+function mostrarUsuario() {
+  const el = $('#usuario'); el.hidden = !USER; el.textContent = USER ? USUARIOS[USER].nome + ' · Sair' : '';
+  $('#abas').hidden = !USER;
+}
 function carregar() {
   try { const d = JSON.parse(localStorage.getItem(CHAVE)); if (d && d.v === 1) return d; } catch (e) {}
   return { v: 1, feitas: {}, resp: {}, sims: [], opc: { cebraspe: false } };
@@ -94,6 +115,7 @@ const rotas = { hoje: telaHoje, estudar: telaEstudar, fase: telaFase, licao: tel
 let aoSair = null;
 function ir() {
   if (aoSair) { aoSair(); aoSair = null; }
+  if (!USER) { tela.innerHTML = ''; $('#voltar').hidden = true; return telaLogin(); }
   const [nome, ...args] = (location.hash.replace(/^#\/?/, '') || 'hoje').split('/').map(decodeURIComponent);
   const f = rotas[nome] || telaHoje;
   const aba = { fase: 'estudar', licao: 'estudar', treino: 'questoes', simulado: 'questoes', backup: 'progresso' }[nome] || nome;
@@ -121,7 +143,7 @@ function telaHoje() {
   titulo('PRF 2027');
   const d = hojeD(), t = tarefasDoDia(d);
   const dataTxt = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
-  h(`<div class="cartao"><div class="suave peq">${esc(dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1))}</div><h2 style="margin-top:2px">${esc(saudacao())}, Paulo!</h2><div id="resumo" class="peq suave"></div></div>`);
+  h(`<div class="cartao"><div class="suave peq">${esc(dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1))}</div><h2 style="margin-top:2px">${esc(saudacao())}, ${esc(USUARIOS[USER].nome)}!</h2><div id="resumo" class="peq suave"></div></div>`);
   const r = $('#resumo');
   if (t.antes) {
     const dias = Math.round((dt('2027-01-04') - d) / 864e5);
@@ -377,7 +399,7 @@ function telaBackup() {
   });
   $('#baixar').addEventListener('click', () => {
     const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([JSON.stringify(D)], { type: 'application/json' }));
-    a.download = 'estudos2027-progresso-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
+    a.download = 'estudos2027-progresso-' + USER + '-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
   });
   const restaurar = txt => {
     try { const d = JSON.parse(txt); if (!d || d.v !== 1 || typeof d.feitas !== 'object' || typeof d.resp !== 'object') throw 0; D = d; D.sims = D.sims || []; D.opc = D.opc || {}; salvar(); msg.style.color = 'var(--ok)'; msg.textContent = 'Progresso restaurado!'; }
@@ -391,6 +413,30 @@ function telaBackup() {
   });
 }
 
+/* ---------- LOGIN ---------- */
+function telaLogin() {
+  titulo('PRF 2027');
+  h(`<div class="cartao" style="max-width:420px;margin:24px auto 12px"><div style="text-align:center;margin-bottom:10px"><img src="icon-192.png" alt="" width="84" height="84" style="border-radius:18px"></div>
+    <h2 style="text-align:center">Entrar</h2>
+    <form id="flogin" autocomplete="on">
+      <label class="peq suave" for="lu">Usuário</label>
+      <input id="lu" name="username" autocomplete="username" autocapitalize="none" required style="width:100%;font:inherit;padding:11px;border-radius:10px;border:1px solid var(--borda);background:var(--cartao);color:var(--texto);margin:4px 0 12px">
+      <label class="peq suave" for="ls">Senha</label>
+      <input id="ls" name="password" type="password" inputmode="numeric" autocomplete="current-password" required style="width:100%;font:inherit;padding:11px;border-radius:10px;border:1px solid var(--borda);background:var(--cartao);color:var(--texto);margin:4px 0 14px">
+      <button class="btn largo" type="submit">Entrar</button>
+      <div id="lmsg" class="peq" style="color:var(--erro);margin-top:8px;min-height:20px"></div>
+    </form></div>
+    <p class="peq suave" style="text-align:center">Cada pessoa tem o seu próprio progresso neste aparelho.</p>`);
+  $('#flogin').addEventListener('submit', async ev => {
+    ev.preventDefault();
+    const u = $('#lu').value.trim().toLowerCase(), s = $('#ls').value.trim();
+    if (USUARIOS[u] && await hashSenha(u, s) === USUARIOS[u].hash) { entrar(u); location.hash = '#/hoje'; ir(); }
+    else { $('#lmsg').textContent = 'Usuário ou senha incorretos.'; $('#ls').value = ''; }
+  });
+}
+
 /* ---------- início ---------- */
+$('#usuario').addEventListener('click', sair);
+mostrarUsuario();
 ir();
 if ('serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));
