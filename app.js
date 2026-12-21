@@ -1,5 +1,5 @@
 'use strict';
-/* Estudos 2027 — app de estudos offline (PWA). Todo o progresso fica salvo no próprio aparelho. */
+/* PRF 2027 — app de estudos offline (PWA). Todo o progresso fica salvo no próprio aparelho. */
 const C = window.CONTEUDO;
 const $ = (s, el = document) => el.querySelector(s);
 const tela = $('#tela');
@@ -102,7 +102,7 @@ function ir() {
   tela.innerHTML = ''; window.scrollTo(0, 0);
   f(...args);
 }
-function titulo(t) { $('#titulo').textContent = t; document.title = t === 'Estudos 2027' ? t : t + ' · Estudos 2027'; }
+function titulo(t) { $('#titulo').textContent = t; document.title = t === 'PRF 2027' ? t : t + ' · PRF 2027'; }
 $('#voltar').addEventListener('click', () => history.length > 1 ? history.back() : (location.hash = '#/hoje'));
 window.addEventListener('hashchange', ir);
 function h(html) { tela.insertAdjacentHTML('beforeend', html); }
@@ -118,7 +118,7 @@ function linhaLicao(id, extra) {
 
 /* ---------- HOJE ---------- */
 function telaHoje() {
-  titulo('Estudos 2027');
+  titulo('PRF 2027');
   const d = hojeD(), t = tarefasDoDia(d);
   const dataTxt = d.toLocaleDateString('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
   h(`<div class="cartao"><div class="suave peq">${esc(dataTxt.charAt(0).toUpperCase() + dataTxt.slice(1))}</div><h2 style="margin-top:2px">${esc(saudacao())}, Paulo!</h2><div id="resumo" class="peq suave"></div></div>`);
@@ -148,6 +148,7 @@ function telaHoje() {
   h(`<a class="item" href="#/treino/misto"><span class="selo">10</span><div class="info"><div class="t">Treino rápido</div><div class="s">10 questões sorteadas do que você já estudou</div></div><span class="seta">›</span></a>`);
   const prox = ORDEM.find(id => !D.feitas[id]);
   if (prox) { h(`<h2 class="secao">Próxima lição não concluída</h2>`); h(linhaLicao(prox)); }
+  h(`<p class="peq suave" style="text-align:center;margin-top:24px">App pessoal de estudos para concursos. Não é um app oficial e não tem ligação com a Polícia Rodoviária Federal.</p>`);
 }
 function saudacao() { const hr = new Date().getHours(); return hr < 12 ? 'Bom dia' : hr < 18 ? 'Boa tarde' : 'Boa noite'; }
 function semana(seg, rotulo) {
