@@ -45,7 +45,7 @@ const hojeD = () => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; };
 const fmt = d => d.toLocaleDateString('pt-BR', { day: 'numeric', month: 'short' }).replace('.', '');
 const DIAS = ['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'];
 // [início, fim, {dia da semana: [itens]}]  item = id de lição ou texto
-const SEM0 = [['P1', 'M1', 'I1', 'Diagnóstico: 20 questões de Português e 20 de Matemática no Qconcursos'],
+const SEM0 = [['P1', 'M1', 'I1', 'Diagnóstico: 20 questões de Português e 20 de Matemática (provas antigas do PCI Concursos)'],
   ['P2', 'M2', 'I1', '20 questões mistas'], ['P3', 'M3', 'I2'], ['P4', 'M4', 'I2', '20 questões mistas'], ['P5', 'M5', 'I3'],
   ['P6', 'M6', 'I3', '20 questões mistas'], ['P7', 'Revisão de M1 a M6', 'I4'], ['Revisão de P1 a P7', 'Revisão + caderno de erros', 'SIM-f0']];
 const CRONO = [];
@@ -270,7 +270,7 @@ function telaQuestoes() {
     const ult = D.sims.filter(s => s.id === f.simulado.id).pop();
     h(linhaLicao(f.simulado.id, `${f.simulado.q.length} questões · ${minutos(f.simulado)} min${ult ? ` · último: ${ult.acertos}/${ult.total}` : ''}`));
   });
-  h(`<div class="aviso">Total no app: ${QUESTOES.length + C.fases.reduce((s, f) => s + f.simulado.q.length, 0)} questões das apostilas. Para mais treino, continue usando o Qconcursos como diz o plano.</div>`);
+  h(`<div class="aviso">Total no app: ${QUESTOES.length + C.fases.reduce((s, f) => s + f.simulado.q.length, 0)} questões das apostilas. Para mais treino, use as provas anteriores gratuitas do PCI Concursos (pciconcursos.com.br/provas).</div>`);
 }
 const minutos = s => { const m = (s.blocos.map(b => b[1]).join(' ').match(/em até (\d+) minutos/) || [])[1]; return +m || Math.round(s.q.length * 3); };
 function embaralhar(a) { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; }
