@@ -92,3 +92,12 @@ select{font:inherit;padding:9px;border-radius:10px;border:1px solid var(--borda)
 .fc-item[open]{padding-bottom:12px}
 .fc-item .fc-verso{margin-top:0;margin-bottom:10px}
 .fc-aqui{margin-top:10px;padding:12px;border:1px dashed var(--ouro);border-radius:10px}
+
+.abas a{font-size:11px}
+.folha{padding:6px 10px}
+.linha-resp{display:flex;align-items:center;gap:6px;padding:6px 0;border-bottom:1px solid var(--borda)}
+.linha-resp:last-child{border-bottom:0}
+.linha-resp .nq{width:30px;font-weight:700;color:var(--acento);text-align:right;margin-right:4px}
+.bolha{width:38px;height:38px;border-radius:50%;border:2px solid var(--borda);background:var(--cartao);color:var(--texto);font:inherit;font-weight:700;cursor:pointer}
+.bolha.on{background:var(--azul);border-color:var(--ouro);color:var(--ouro)}
+@media (prefers-color-scheme:dark){.bolha.on{background:var(--ouro);color:var(--azul)}}

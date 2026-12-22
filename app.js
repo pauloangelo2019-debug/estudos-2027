@@ -54,6 +54,7 @@ function completar(d) {
   d.fc = d.fc || {};       // estado de cada cartão: {i: intervalo em dias, e: facilidade, p: próxima data, n: revisões, l: erros}
   d.meus = d.meus || [];   // cartões criados pela pessoa
   d.fcDia = d.fcDia || { d: '', n: 0 }; // quantos cartões novos já começaram hoje
+  d.provas = d.provas || { r: {}, h: [] }; // provas reais: r = prova em andamento, h = histórico
   return d;
 }
 function salvar() { localStorage.setItem(CHAVE, JSON.stringify(D)); }
@@ -120,16 +121,16 @@ function tarefasDoDia(d) {
 }
 
 /* ---------- navegação ---------- */
-const rotas = { cartoes: telaCartoes, revisar: telaRevisar, novocartao: telaNovoCartao, baralho: telaBaralho, hoje: telaHoje, estudar: telaEstudar, fase: telaFase, licao: telaLicao, questoes: telaQuestoes, treino: telaTreino, simulado: telaSimulado, progresso: telaProgresso, backup: telaBackup };
+const rotas = { provas: telaProvas, prova: telaProva, cartoes: telaCartoes, revisar: telaRevisar, novocartao: telaNovoCartao, baralho: telaBaralho, hoje: telaHoje, estudar: telaEstudar, fase: telaFase, licao: telaLicao, questoes: telaQuestoes, treino: telaTreino, simulado: telaSimulado, progresso: telaProgresso, backup: telaBackup };
 let aoSair = null;
 function ir() {
   if (aoSair) { aoSair(); aoSair = null; }
   if (!USER) { tela.innerHTML = ''; $('#voltar').hidden = true; return telaLogin(); }
   const [nome, ...args] = (location.hash.replace(/^#\/?/, '') || 'hoje').split('/').map(decodeURIComponent);
   const f = rotas[nome] || telaHoje;
-  const aba = { fase: 'estudar', licao: 'estudar', treino: 'questoes', simulado: 'questoes', backup: 'progresso', revisar: 'cartoes', novocartao: 'cartoes', baralho: 'cartoes' }[nome] || nome;
+  const aba = { fase: 'estudar', licao: 'estudar', treino: 'questoes', simulado: 'questoes', backup: 'progresso', revisar: 'cartoes', novocartao: 'cartoes', baralho: 'cartoes', prova: 'provas' }[nome] || nome;
   document.querySelectorAll('.abas a').forEach(a => a.classList.toggle('ativa', a.dataset.aba === aba));
-  $('#voltar').hidden = !['fase', 'licao', 'treino', 'simulado', 'backup', 'revisar', 'novocartao', 'baralho'].includes(nome);
+  $('#voltar').hidden = !['fase', 'licao', 'treino', 'simulado', 'backup', 'revisar', 'novocartao', 'baralho', 'prova'].includes(nome);
   tela.innerHTML = ''; window.scrollTo(0, 0);
   f(...args);
 }
@@ -579,6 +580,97 @@ function telaNovoCartao() {
     D.meus.push({ id: 'meu-' + Date.now(), f, v, licao: $('#nl').value, c: Date.now() }); salvar();
     location.hash = '#/cartoes';
   });
+}
+
+/* ---------- PROVAS REAIS ---------- */
+// O texto das questões fica no PDF original da prova; aqui ficam o gabarito oficial e as explicações.
+const PROVAS = {}; (C.provas || []).forEach(p => { PROVAS[p.id] = p; });
+const materiasDe = p => [...new Set(p.q.map(q => q.m))];
+const pontosMax = p => p.q.reduce((t, q) => t + (p.pesos ? p.pesos[q.m] || 1 : 1), 0);
+const fmtNum = n => String(Math.round(n * 10) / 10).replace('.', ',');
+const hhmm = ms => { const m = Math.floor(ms / 60000); return Math.floor(m / 60) + 'h' + String(m % 60).padStart(2, '0'); };
+function telaProvas() {
+  titulo('Provas reais');
+  h(`<div class="aviso"><b>Como funciona:</b> as questões são da prova real, aplicada no concurso. Abra o caderno de questões (PDF original) e marque suas respostas no cartão-resposta do app. Ao entregar, o app corrige pelo gabarito oficial e mostra o "Por quê?" de cada questão.</div>`);
+  const ps = C.provas || [];
+  if (!ps.length) h(`<div class="vazio">Nenhuma prova cadastrada ainda.</div>`);
+  h(ps.map(p => { const ult = D.provas.h.filter(x => x.id === p.id).pop(), and = D.provas.r[p.id];
+    return `<a class="item" href="#/prova/${p.id}"><span class="selo">${p.ano}</span><div class="info"><div class="t">${esc(p.titulo)}</div><div class="s">${esc(p.banca)} · ${p.q.length} questões${and ? ' · em andamento' : ult ? ` · último: ${ult.acertos}/${ult.total}` : ''}</div></div><span class="seta">›</span></a>`; }).join(''));
+  h(`<p class="peq suave" style="text-align:center;margin-top:18px">Questões cujo gabarito mudou por causa de leis novas aparecem com um aviso na correção.</p>`);
+}
+function telaProva(id, modo, idx) {
+  const p = PROVAS[id]; if (!p) return telaProvas();
+  if (modo === 'fazer') return folhaProva(p);
+  if (modo === 'res') return resultadoProva(p, +idx);
+  titulo(p.titulo);
+  const and = D.provas.r[p.id], avisos = p.q.filter(q => q.aviso).length;
+  h(`<div class="cartao"><h2>${esc(p.orgao)}</h2><div class="peq">${esc(p.cargo)}</div><div class="peq suave">${esc(p.banca)} · aplicada em ${esc(p.data)} · ${p.q.length} questões · ${hhmm(p.duracao * 60000)}</div>
+    <div class="btns"><a class="btn" href="#/prova/${p.id}/fazer">${and ? 'Continuar a prova' : 'Começar a prova'}</a><a class="btn sec" href="${esc(p.pdf)}" target="_blank" rel="noopener">Caderno de questões (PDF)</a></div></div>`);
+  h(`<h2 class="secao">Matérias</h2><div class="cartao"><table><tr><th>Matéria</th><th>Questões</th>${p.pesos ? '<th>Pontos cada</th>' : ''}</tr>${materiasDe(p).map(m => { const qs = p.q.filter(q => q.m === m); return `<tr><td>${esc(m)}</td><td>${qs[0].n} a ${qs[qs.length - 1].n}</td>${p.pesos ? `<td>${fmtNum(p.pesos[m] || 1)}</td>` : ''}</tr>`; }).join('')}</table></div>`);
+  if (avisos) h(`<div class="aviso">${avisos} ${avisos === 1 ? 'questão tem' : 'questões têm'} gabarito de 2014 que mudou com leis novas. Elas aparecem com um aviso na correção.</div>`);
+  const hist = D.provas.h.map((x, i) => [x, i]).filter(([x]) => x.id === p.id).reverse();
+  if (hist.length) { h(`<h2 class="secao">Suas tentativas</h2>`); h(hist.map(([x, i]) => `<a class="item" href="#/prova/${p.id}/res/${i}"><span class="selo ${x.acertos / x.total >= 0.7 ? 'feito' : ''}">${Math.round(100 * x.acertos / x.total)}%</span><div class="info"><div class="t">${x.acertos} de ${x.total} acertos${x.pontos !== undefined ? ` · ${fmtNum(x.pontos)} pontos` : ''}</div><div class="s">${new Date(x.d).toLocaleDateString('pt-BR')} · ${hhmm(x.tempo)}</div></div><span class="seta">›</span></a>`).join('')); }
+  h(`<p class="peq suave">Fonte: ${esc(p.fonte)}. <a href="${esc(p.gabpdf)}" target="_blank" rel="noopener">Ver o gabarito oficial (PDF)</a></p>`);
+}
+function folhaProva(p) {
+  titulo(p.titulo);
+  const r = D.provas.r[p.id] || (D.provas.r[p.id] = { ini: Date.now(), resp: {} }); salvar();
+  h(`<div class="relogio"><span id="pvt"></span><span id="pvn"></span></div>`);
+  h(`<div class="aviso">Leia as questões no caderno (PDF) e marque aqui. Pode sair e voltar: suas marcações e o tempo ficam salvos.<div class="btns"><a class="btn sec" href="${esc(p.pdf)}" target="_blank" rel="noopener">Abrir o caderno de questões (PDF)</a></div></div>`);
+  materiasDe(p).forEach(m => {
+    h(`<h2 class="secao">${esc(m)}</h2>`);
+    h(`<div class="cartao folha">${p.q.filter(q => q.m === m).map(q => `<div class="linha-resp" data-n="${q.n}"><span class="nq">${q.n}</span>${'ABCDE'.split('').map(l => `<button class="bolha ${r.resp[q.n] === l ? 'on' : ''}" data-l="${l}">${l}</button>`).join('')}</div>`).join('')}</div>`);
+  });
+  h(`<div class="btns" style="margin-top:14px"><button class="btn largo ok" id="pventrega">Entregar e corrigir</button><button class="btn sec largo" id="pvdesc">Recomeçar do zero</button></div>`);
+  const placar = () => {
+    const ms = Date.now() - r.ini, resta = p.duracao * 60000 - ms;
+    $('#pvt').textContent = resta > 0 ? 'Resta ' + hhmm(resta) : 'Tempo esgotado (' + hhmm(ms) + ')';
+    $('#pvn').textContent = Object.keys(r.resp).length + ' de ' + p.q.length + ' marcadas';
+  };
+  placar(); const tm = setInterval(placar, 20000); aoSair = () => clearInterval(tm);
+  tela.addEventListener('click', ev => {
+    const b = ev.target.closest('.bolha'); if (!b) return;
+    const n = b.closest('.linha-resp').dataset.n, l = b.dataset.l;
+    if (r.resp[n] === l) delete r.resp[n]; else r.resp[n] = l;
+    b.parentNode.querySelectorAll('.bolha').forEach(z => z.classList.toggle('on', r.resp[n] === z.dataset.l));
+    salvar(); placar();
+  });
+  const confirma = (b, txt, fn) => b.addEventListener('click', () => { if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = txt; return; } fn(); });
+  const falta = () => p.q.length - Object.keys(r.resp).length;
+  confirma($('#pventrega'), 'Toque de novo para entregar' , () => {
+    let acertos = 0, pontos = 0;
+    p.q.forEach(q => { if (r.resp[q.n] === q.a) { acertos++; pontos += p.pesos ? p.pesos[q.m] || 1 : 1; } });
+    D.provas.h.push({ id: p.id, d: Date.now(), tempo: Date.now() - r.ini, acertos, total: p.q.length, pontos, resp: r.resp });
+    delete D.provas.r[p.id]; salvar();
+    location.hash = `#/prova/${p.id}/res/${D.provas.h.length - 1}`;
+  });
+  $('#pventrega').addEventListener('click', () => { if ($('#pventrega').dataset.ok && falta()) $('#pventrega').textContent = `Faltam ${falta()} em branco. Toque de novo para entregar`; });
+  confirma($('#pvdesc'), 'Toque de novo para apagar as marcações', () => { delete D.provas.r[p.id]; salvar(); ir(); });
+}
+let soErradasProva = false;
+function resultadoProva(p, i) {
+  const x = D.provas.h[i]; if (!x || x.id !== p.id) return telaProva(p.id);
+  titulo('Correção: ' + p.titulo);
+  h(`<div class="cartao" style="text-align:center"><div class="num">${x.acertos}/${x.total}</div><div class="peq suave">${Math.round(100 * x.acertos / x.total)}% de acertos${p.pesos ? ` · ${fmtNum(x.pontos)} de ${fmtNum(pontosMax(p))} pontos` : ''} · ${hhmm(x.tempo)} de prova</div></div>`);
+  h(`<div class="cartao"><table><tr><th>Matéria</th><th>Acertos</th></tr>${materiasDe(p).map(m => { const qs = p.q.filter(q => q.m === m), a = qs.filter(q => x.resp[q.n] === q.a).length; return `<tr><td>${esc(m)}</td><td>${a} de ${qs.length}</td></tr>`; }).join('')}</table></div>`);
+  h(`<div class="chips" id="pvf"><button class="chip ${soErradasProva ? '' : 'on'}" data-f="">Todas</button><button class="chip ${soErradasProva ? 'on' : ''}" data-f="1">Só as que errei</button></div><div id="pvl"></div>`);
+  const lista = () => {
+    $('#pvl').innerHTML = '';
+    p.q.filter(q => !soErradasProva || x.resp[q.n] !== q.a).forEach(q => {
+      const v = x.resp[q.n], ok = v === q.a, el = document.createElement('div'); el.className = 'q';
+      el.innerHTML = `<span class="tag">Questão ${q.n} · ${esc(q.m)}</span><div class="enun">${esc(q.t)}</div>
+        <div class="coment ${ok ? 'ok' : 'erro'}"><b>${ok ? 'Você acertou: ' + q.a : v ? `Você marcou ${v}. Gabarito oficial: ${q.a}` : `Em branco. Gabarito oficial: ${q.a}`}</b></div>
+        ${q.aviso ? `<div class="aviso" style="margin:8px 0 0">⚠ ${esc(q.aviso)}</div>` : ''}
+        <div class="explica"><div class="explica-t">Por quê?</div>${esc(q.x)}</div>${ok ? '' : '<div class="btns"><button class="btn sec" data-fcp>+ Criar flashcard desta questão</button></div>'}`;
+      const b = el.querySelector('[data-fcp]');
+      if (b) b.addEventListener('click', () => formCartaoAqui(b.parentNode, '', { f: `${p.titulo}, questão ${q.n} (${q.m}): ${q.t}`, v: 'Resposta: ' + q.a + '\n\n' + q.x }));
+      $('#pvl').appendChild(el);
+    });
+    if (!$('#pvl').children.length) $('#pvl').innerHTML = '<div class="vazio">Nenhuma questão errada. Parabéns!</div>';
+  };
+  lista();
+  $('#pvf').addEventListener('click', ev => { const b = ev.target.closest('.chip'); if (!b) return; soErradasProva = !!b.dataset.f; $('#pvf').querySelectorAll('.chip').forEach(z => z.classList.toggle('on', z === b)); lista(); });
+  h(`<div class="btns" style="margin-top:14px"><a class="btn sec" href="${esc(p.pdf)}" target="_blank" rel="noopener">Rever o caderno (PDF)</a><a class="btn" href="#/prova/${p.id}">Voltar à prova</a></div>`);
 }
 
 /* ---------- LOGIN ---------- */
