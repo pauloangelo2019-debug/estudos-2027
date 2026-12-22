@@ -18,6 +18,8 @@ C.fases.forEach(f => {
   const s = f.simulado; s.fase = f; s.materia = { nome: 'Simulado' }; LICOES[s.id] = s;
 });
 const MATERIAS = [...new Set(QUESTOES.map(x => x.materia))];
+const CARTOES = {};     // id -> {id, f, v, licao}
+ORDEM.forEach(id => (LICOES[id].fc || []).forEach((c, i) => { const k = id + '-c' + (i + 1); CARTOES[k] = { id: k, f: c[0], v: c[1], licao: LICOES[id] }; }));
 
 /* ---------- dados salvos no aparelho ---------- */
 /* Login simples para separar os perfis da casa. Só os hashes ficam no código. */
@@ -44,8 +46,15 @@ function mostrarUsuario() {
   $('#abas').hidden = !USER;
 }
 function carregar() {
-  try { const d = JSON.parse(localStorage.getItem(CHAVE)); if (d && d.v === 1) return d; } catch (e) {}
-  return { v: 1, feitas: {}, resp: {}, sims: [], opc: { cebraspe: false } };
+  try { const d = JSON.parse(localStorage.getItem(CHAVE)); if (d && d.v === 1) return completar(d); } catch (e) {}
+  return completar({ v: 1, feitas: {}, resp: {}, sims: [], opc: { cebraspe: false } });
+}
+function completar(d) {
+  d.sims = d.sims || []; d.opc = d.opc || {};
+  d.fc = d.fc || {};       // estado de cada cartão: {i: intervalo em dias, e: facilidade, p: próxima data, n: revisões, l: erros}
+  d.meus = d.meus || [];   // cartões criados pela pessoa
+  d.fcDia = d.fcDia || { d: '', n: 0 }; // quantos cartões novos já começaram hoje
+  return d;
 }
 function salvar() { localStorage.setItem(CHAVE, JSON.stringify(D)); }
 function registrar(key, ok) {
@@ -111,16 +120,16 @@ function tarefasDoDia(d) {
 }
 
 /* ---------- navegação ---------- */
-const rotas = { hoje: telaHoje, estudar: telaEstudar, fase: telaFase, licao: telaLicao, questoes: telaQuestoes, treino: telaTreino, simulado: telaSimulado, progresso: telaProgresso, backup: telaBackup };
+const rotas = { cartoes: telaCartoes, revisar: telaRevisar, novocartao: telaNovoCartao, baralho: telaBaralho, hoje: telaHoje, estudar: telaEstudar, fase: telaFase, licao: telaLicao, questoes: telaQuestoes, treino: telaTreino, simulado: telaSimulado, progresso: telaProgresso, backup: telaBackup };
 let aoSair = null;
 function ir() {
   if (aoSair) { aoSair(); aoSair = null; }
   if (!USER) { tela.innerHTML = ''; $('#voltar').hidden = true; return telaLogin(); }
   const [nome, ...args] = (location.hash.replace(/^#\/?/, '') || 'hoje').split('/').map(decodeURIComponent);
   const f = rotas[nome] || telaHoje;
-  const aba = { fase: 'estudar', licao: 'estudar', treino: 'questoes', simulado: 'questoes', backup: 'progresso' }[nome] || nome;
+  const aba = { fase: 'estudar', licao: 'estudar', treino: 'questoes', simulado: 'questoes', backup: 'progresso', revisar: 'cartoes', novocartao: 'cartoes', baralho: 'cartoes' }[nome] || nome;
   document.querySelectorAll('.abas a').forEach(a => a.classList.toggle('ativa', a.dataset.aba === aba));
-  $('#voltar').hidden = !['fase', 'licao', 'treino', 'simulado', 'backup'].includes(nome);
+  $('#voltar').hidden = !['fase', 'licao', 'treino', 'simulado', 'backup', 'revisar', 'novocartao', 'baralho'].includes(nome);
   tela.innerHTML = ''; window.scrollTo(0, 0);
   f(...args);
 }
@@ -167,6 +176,8 @@ function telaHoje() {
   const e = erradas().length;
   h(`<h2 class="secao">Revisão</h2>`);
   h(`<a class="item" href="#/treino/erros"><span class="selo">${e}</span><div class="info"><div class="t">Refazer questões que errei</div><div class="s">${e ? 'Seu caderno de erros dentro do app' : 'Nenhuma pendente por enquanto'}</div></div><span class="seta">›</span></a>`);
+  const fq = filaDoDia().fila.length;
+  h(`<a class="item" href="#/${fq ? 'revisar' : 'cartoes'}"><span class="selo">${fq}</span><div class="info"><div class="t">Flashcards do dia</div><div class="s">${fq ? 'Cerca de ' + Math.max(1, Math.round(fq * 0.4)) + ' min de revisão' : 'Nenhum cartão para hoje'}</div></div><span class="seta">›</span></a>`);
   h(`<a class="item" href="#/treino/misto"><span class="selo">10</span><div class="info"><div class="t">Treino rápido</div><div class="s">10 questões sorteadas do que você já estudou</div></div><span class="seta">›</span></a>`);
   const prox = ORDEM.find(id => !D.feitas[id]);
   if (prox) { h(`<h2 class="secao">Próxima lição não concluída</h2>`); h(linhaLicao(prox)); }
@@ -237,6 +248,7 @@ function telaLicao(id) {
   h(`<h2 class="secao">Exercícios (${l.q.length})</h2><div id="qs"></div>`);
   const qs = $('#qs');
   l.q.forEach(q => qs.appendChild(cartaoQuestao({ key: l.id + '-' + q.n, q, licao: l }, { num: q.n })));
+  if ((l.fc || []).length) h(`<h2 class="secao">Flashcards (${l.fc.length})</h2><a class="item" href="#/baralho/${id}"><span class="selo">❏</span><div class="info"><div class="t">Cartões desta lição</div><div class="s">${D.feitas[id] ? 'Já entram na sua revisão diária' : 'Entram na revisão diária quando você concluir a lição'}</div></div><span class="seta">›</span></a>`);
   const i = ORDEM.indexOf(id), prox = ORDEM[i + 1];
   h(`<div class="btns" style="margin-top:16px"><button class="btn largo ${D.feitas[id] ? 'sec' : 'ok'}" id="marcar"></button></div>`);
   const b = $('#marcar');
@@ -269,7 +281,14 @@ function corrigir(el, q, v) {
   const em = v === undefined || v === null;
   const cab = em ? 'Em branco. A resposta certa é ' + resp + '.' : ok ? 'Você acertou! A resposta é ' + resp + '.' : 'Você errou. A resposta certa é ' + resp + '.';
   const expl = q.x || (q.c ? q.c.charAt(0).toUpperCase() + q.c.slice(1) + '.' : '');
-  el.querySelector('.fb').innerHTML = `<div class="coment ${ok ? 'ok' : 'erro'}"><b>${esc(cab)}</b></div>` + (expl ? `<div class="explica"><div class="explica-t">Por quê?</div>${esc(expl)}</div>` : '');
+  el.querySelector('.fb').innerHTML = `<div class="coment ${ok ? 'ok' : 'erro'}"><b>${esc(cab)}</b></div>` + (expl ? `<div class="explica"><div class="explica-t">Por quê?</div>${esc(expl)}</div>` : '') +
+    (ok ? '' : `<div class="btns"><button class="btn sec" data-fc>+ Criar flashcard desta questão</button></div>`);
+  const b = el.querySelector('[data-fc]');
+  if (b) b.addEventListener('click', () => {
+    const certa = q.ce ? resp : LETRAS[q.a] + ') ' + q.o[q.a];
+    RASCUNHO = { f: (q.ce ? 'Certo ou errado? ' : '') + q.t, v: 'Resposta: ' + certa + (expl ? '\n\n' + expl : '') };
+    location.hash = '#/novocartao';
+  });
 }
 
 /* ---------- QUESTÕES ---------- */
@@ -402,7 +421,7 @@ function telaBackup() {
     a.download = 'estudos2027-progresso-' + USER + '-' + new Date().toISOString().slice(0, 10) + '.json'; a.click();
   });
   const restaurar = txt => {
-    try { const d = JSON.parse(txt); if (!d || d.v !== 1 || typeof d.feitas !== 'object' || typeof d.resp !== 'object') throw 0; D = d; D.sims = D.sims || []; D.opc = D.opc || {}; salvar(); msg.style.color = 'var(--ok)'; msg.textContent = 'Progresso restaurado!'; }
+    try { const d = JSON.parse(txt); if (!d || d.v !== 1 || typeof d.feitas !== 'object' || typeof d.resp !== 'object') throw 0; D = completar(d); salvar(); msg.style.color = 'var(--ok)'; msg.textContent = 'Progresso restaurado!'; }
     catch (e) { msg.style.color = 'var(--erro)'; msg.textContent = 'Código inválido. Confira se copiou o texto inteiro.'; }
   };
   $('#rest').addEventListener('click', () => restaurar($('#cola').value.trim()));
@@ -410,6 +429,134 @@ function telaBackup() {
   $('#zerar').addEventListener('click', ev => {
     const b = ev.target; if (!b.dataset.conf) { b.dataset.conf = 1; b.textContent = 'Tem certeza? Toque de novo para apagar'; return; }
     localStorage.removeItem(CHAVE); D = carregar(); b.textContent = 'Progresso apagado'; b.disabled = true;
+  });
+}
+
+/* ---------- FLASHCARDS (repetição espaçada no estilo do Anki) ---------- */
+const NOVOS_DIA = 20;           // cartões novos por dia, no máximo
+let RASCUNHO = null;            // cartão pré-preenchido a partir de uma questão errada
+const iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+const hojeIso = () => iso(hojeD());
+const somaDias = n => { const d = hojeD(); d.setDate(d.getDate() + n); return iso(d); };
+const fmtIso = t => { const [y, m, d] = t.split('-'); return +d + '/' + +m; };
+function meusCartoes() { return D.meus.map(m => ({ id: m.id, f: m.f, v: m.v, licao: LICOES[m.licao] || null, meu: true })); }
+function cartao(id) { return CARTOES[id] || meusCartoes().find(c => c.id === id); }
+function liberado(c) { return c.meu || D.feitas[c.licao.id] || D.fc[c.id]; }
+function todosCartoes() { return Object.values(CARTOES).concat(meusCartoes()); }
+function novosHoje() { return D.fcDia.d === hojeIso() ? D.fcDia.n : 0; }
+function filaDoDia() {
+  const hj = hojeIso(), todos = todosCartoes();
+  const vencidos = todos.filter(c => D.fc[c.id] && D.fc[c.id].p <= hj).sort((a, b) => D.fc[a.id].p < D.fc[b.id].p ? -1 : 1);
+  const novos = todos.filter(c => !D.fc[c.id] && liberado(c)).slice(0, Math.max(0, NOVOS_DIA - novosHoje()));
+  return { vencidos, novos, fila: vencidos.concat(novos) };
+}
+// calcula o próximo estado do cartão. nota: 1 errei, 2 difícil, 3 bom, 4 fácil
+function agendar(st, nota) {
+  const e0 = st ? st.e : 2.5, i0 = st ? st.i : 0;
+  let i, e = e0;
+  if (nota === 1) { i = 0; if (st && st.n) e = Math.max(1.3, e0 - 0.2); }
+  else if (i0 === 0) { i = nota === 4 ? 4 : 1; if (nota === 4) e = e0 + 0.15; }
+  else if (nota === 2) { i = Math.max(i0 + 1, Math.round(i0 * 1.2)); e = Math.max(1.3, e0 - 0.15); }
+  else if (nota === 3) i = Math.max(i0 + 1, Math.round(i0 * e0));
+  else { i = Math.max(i0 + 2, Math.round(i0 * e0 * 1.3)); e = e0 + 0.15; }
+  i = Math.min(i, 365);
+  return { i, e: Math.round(e * 100) / 100, p: somaDias(i), n: (st ? st.n : 0) + 1, l: (st ? st.l : 0) + (nota === 1 ? 1 : 0) };
+}
+const rotuloDias = i => i === 0 ? 'agora' : i === 1 ? '1 dia' : i < 30 ? i + ' dias' : i < 365 ? Math.round(i / 30) + (Math.round(i / 30) === 1 ? ' mês' : ' meses') : '1 ano';
+
+function telaCartoes() {
+  titulo('Flashcards');
+  const { vencidos, novos, fila } = filaDoDia();
+  const lib = todosCartoes().filter(liberado), maduros = lib.filter(c => D.fc[c.id] && D.fc[c.id].i >= 21).length;
+  h(`<div class="cartao"><h2>${fila.length ? `${fila.length} ${fila.length === 1 ? 'cartão' : 'cartões'} para hoje` : 'Nada para revisar agora'}</h2>
+    <div class="peq suave">${vencidos.length} para revisar · ${novos.length} ${novos.length === 1 ? 'novo' : 'novos'}${fila.length ? ` · cerca de ${Math.max(1, Math.round(fila.length * 0.4))} min` : ''}</div>
+    ${fila.length ? `<div class="btns"><a class="btn largo" href="#/revisar">Revisar agora</a></div>` : `<div class="peq" style="margin-top:8px">${lib.length ? 'Volte amanhã: os cartões aparecem no dia certo de revisar.' : 'Os cartões de cada lição são liberados quando você marca a lição como concluída. Você também pode abrir os cartões de qualquer lição pela tela da lição.'}</div>`}</div>`);
+  h(`<div class="grade"><div class="cartao"><div class="num">${lib.length}</div><div class="peq suave">cartões liberados</div></div><div class="cartao"><div class="num">${maduros}</div><div class="peq suave">bem guardados (21+ dias)</div></div></div>`);
+  h(`<div class="aviso"><b>Como funciona:</b> leia a pergunta, tente lembrar e só então toque em "Mostrar resposta". Depois diga como foi: o que você erra volta logo, e o que acerta volta em alguns dias, depois semanas.</div>`);
+  h(`<h2 class="secao">Meus cartões</h2>`);
+  h(`<a class="item" href="#/novocartao"><span class="selo">+</span><div class="info"><div class="t">Criar um cartão</div><div class="s">Escreva sua pergunta e resposta, ou crie a partir de uma questão que errou</div></div><span class="seta">›</span></a>`);
+  if (D.meus.length) h(`<a class="item" href="#/baralho/meus"><span class="selo">${D.meus.length}</span><div class="info"><div class="t">Cartões que eu criei</div><div class="s">Ver, revisar ou apagar</div></div><span class="seta">›</span></a>`);
+  const lic = ORDEM.filter(id => (LICOES[id].fc || []).length && (D.feitas[id] || LICOES[id].fc.some((c, i) => D.fc[id + '-c' + (i + 1)])));
+  h(`<h2 class="secao">Cartões por lição</h2>`);
+  if (!lic.length) h(`<div class="vazio">Nenhuma lição concluída ainda.</div>`);
+  h(lic.map(id => { const l = LICOES[id], ps = pendentesDe(id).length; return `<a class="item" href="#/baralho/${id}"><span class="selo">${esc(id)}</span><div class="info"><div class="t">${esc(l.titulo)}</div><div class="s">${l.fc.length} cartões${ps ? ` · ${ps} para hoje` : ''}</div></div><span class="seta">›</span></a>`; }).join(''));
+}
+function cartoesDe(id) { return id === 'meus' ? meusCartoes() : (LICOES[id] && LICOES[id].fc || []).map((c, i) => CARTOES[id + '-c' + (i + 1)]); }
+function pendentesDe(id) { const hj = hojeIso(); return cartoesDe(id).filter(c => !D.fc[c.id] || D.fc[c.id].p <= hj); }
+
+function telaBaralho(id) {
+  const meus = id === 'meus', l = LICOES[id];
+  if (!meus && !l) return telaCartoes();
+  titulo(meus ? 'Meus cartões' : id + ': flashcards');
+  if (!meus) h(`<div class="peq suave" style="margin:0 2px 8px">${esc(l.fase.nome)} · ${esc(l.materia.nome)}</div><h2 style="margin:0 2px 10px;font-size:21px">${esc(l.titulo)}</h2>`);
+  const lista = cartoesDe(id), ps = pendentesDe(id).length;
+  h(`<div class="btns" style="margin-bottom:12px">${ps ? `<a class="btn" href="#/revisar/${id}">Revisar ${ps} ${ps === 1 ? 'pendente' : 'pendentes'}</a>` : ''}${lista.length ? `<a class="btn sec" href="#/revisar/${id}/treino">Praticar todos</a>` : ''}</div>`);
+  if (!lista.length) h(`<div class="vazio">Nenhum cartão aqui ainda.</div>`);
+  h(lista.map(c => { const st = D.fc[c.id];
+    return `<details class="fc-item"><summary><span>${esc(c.f)}</span><span class="peq suave">${st ? (st.p <= hojeIso() ? 'para hoje' : 'revisa em ' + fmtIso(st.p)) : 'novo'}</span></summary><div class="fc-verso">${esc(c.v)}</div>${c.meu ? `<button class="btn sec" data-apagar="${esc(c.id)}">Apagar este cartão</button>` : ''}</details>`; }).join(''));
+  tela.addEventListener('click', ev => {
+    const b = ev.target.closest('[data-apagar]'); if (!b) return;
+    if (!b.dataset.ok) { b.dataset.ok = 1; b.textContent = 'Toque de novo para apagar'; return; }
+    const k = b.dataset.apagar; D.meus = D.meus.filter(m => m.id !== k); delete D.fc[k]; salvar(); ir();
+  });
+}
+
+function telaRevisar(id, modo) {
+  const treino = modo === 'treino';
+  titulo(treino ? 'Praticar' : 'Revisar');
+  let fila = id ? (treino ? cartoesDe(id).slice() : pendentesDe(id)) : filaDoDia().fila;
+  if (treino) fila.sort(() => Math.random() - 0.5);
+  let feitos = 0, errados = 0;
+  h(`<div class="relogio"><span id="fcres"></span><span id="fcok"></span></div><div id="fcarea"></div>`);
+  const area = $('#fcarea');
+  const placar = () => { $('#fcres').textContent = fila.length ? `${fila.length} ${fila.length === 1 ? 'restante' : 'restantes'}` : 'Fim'; $('#fcok').textContent = treino ? 'Treino: não muda as datas' : `${feitos} feitos`; };
+  const fim = () => {
+    placar();
+    area.innerHTML = `<div class="cartao" style="text-align:center"><div class="num">✓</div><h2>${feitos ? 'Revisão concluída!' : 'Nada para revisar agora'}</h2><div class="peq suave">${feitos ? `${feitos} ${feitos === 1 ? 'cartão' : 'cartões'}${errados ? `, ${errados} ${errados === 1 ? 'voltou' : 'voltaram'} para revisar de novo` : ''}.` : 'Os próximos cartões aparecem no dia certo.'}</div><div class="btns" style="justify-content:center"><a class="btn" href="#/cartoes">Voltar aos flashcards</a></div></div>`;
+  };
+  const mostrar = () => {
+    if (!fila.length) return fim();
+    placar();
+    const c = fila[0], st = D.fc[c.id];
+    const tag = c.meu ? 'Meu cartão' + (c.licao ? ' · ' + c.licao.id : '') : c.licao.id + ' · ' + c.licao.materia.nome;
+    area.innerHTML = `<div class="fc"><div class="q"><span class="tag">${esc(tag)}${st ? '' : ' · novo'}</span><div class="fc-frente">${esc(c.f)}</div><div id="fcv"></div></div>
+      <div class="btns" id="fcbt"><button class="btn largo" id="fcmostra">Mostrar resposta</button></div></div>`;
+    $('#fcmostra').addEventListener('click', () => {
+      $('#fcv').innerHTML = `<div class="fc-verso">${esc(c.v)}</div>`;
+      const ops = [[1, 'Errei'], [2, 'Difícil'], [3, 'Bom'], [4, 'Fácil']];
+      $('#fcbt').innerHTML = `<div class="fc-notas">${ops.map(([n, t]) => `<button class="btn ${n === 1 ? 'nota-erro' : n === 3 ? '' : 'sec'}" data-n="${n}"><b>${t}</b>${treino ? '' : `<span class="peq">${rotuloDias(agendar(st, n).i)}</span>`}</button>`).join('')}</div>`;
+      $('#fcbt').addEventListener('click', ev => {
+        const b = ev.target.closest('[data-n]'); if (!b) return;
+        const n = +b.dataset.n; fila.shift(); feitos++;
+        if (n === 1) { errados++; fila.push(c); }
+        if (!treino) {
+          if (!st) { if (D.fcDia.d !== hojeIso()) D.fcDia = { d: hojeIso(), n: 0 }; D.fcDia.n++; }
+          D.fc[c.id] = agendar(st, n); salvar();
+        }
+        mostrar();
+      });
+    });
+  };
+  mostrar();
+}
+
+function telaNovoCartao() {
+  titulo('Novo cartão');
+  const r = RASCUNHO || { f: '', v: '' }; RASCUNHO = null;
+  const opts = ORDEM.map(id => `<option value="${id}">${esc(id + ': ' + LICOES[id].titulo)}</option>`).join('');
+  const campo = 'width:100%;font:inherit;padding:11px;border-radius:10px;border:1px solid var(--borda);background:var(--cartao);color:var(--texto);margin:4px 0 12px;resize:vertical';
+  h(`<form class="cartao" id="fnovo">
+    <label class="peq suave" for="nf">Frente (pergunta)</label><textarea id="nf" rows="3" required style="${campo}"></textarea>
+    <label class="peq suave" for="nv">Verso (resposta)</label><textarea id="nv" rows="5" required style="${campo}"></textarea>
+    <label class="peq suave" for="nl">Lição (opcional)</label><select id="nl" style="margin:4px 0 14px"><option value="">Nenhuma</option>${opts}</select>
+    <button class="btn largo" type="submit">Salvar cartão</button></form>
+    <p class="peq suave">Dica: uma pergunta curta por cartão funciona melhor. O cartão entra na revisão de hoje.</p>`);
+  $('#nf').value = r.f; $('#nv').value = r.v;
+  $('#fnovo').addEventListener('submit', ev => {
+    ev.preventDefault();
+    const f = $('#nf').value.trim(), v = $('#nv').value.trim(); if (!f || !v) return;
+    D.meus.push({ id: 'meu-' + Date.now(), f, v, licao: $('#nl').value, c: Date.now() }); salvar();
+    location.hash = '#/cartoes';
   });
 }
 

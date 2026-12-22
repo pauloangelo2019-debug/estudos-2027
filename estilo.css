@@ -79,3 +79,15 @@ select{font:inherit;padding:9px;border-radius:10px;border:1px solid var(--borda)
 .explica-t{font-weight:700;color:var(--acento);margin-bottom:2px}
 .usuario{flex:none;background:transparent;border:1px solid var(--ouro);color:var(--ouro);border-radius:16px;padding:4px 10px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
 .abas[hidden],.usuario[hidden]{display:none}
+
+.fc-frente{font-size:19px;font-weight:650;line-height:1.4;white-space:pre-line;margin:6px 0 4px}
+.fc-verso{margin-top:12px;padding:12px;border-radius:10px;background:var(--caixa);border-left:4px solid var(--ouro);white-space:pre-line}
+.fc-notas{display:grid;grid-template-columns:repeat(4,1fr);gap:6px;width:100%}
+.fc-notas .btn{flex-direction:column;gap:0;padding:9px 4px;font-size:15px}
+.fc-notas .btn .peq{font-size:12px;font-weight:500;opacity:.85}
+.btn.nota-erro{background:var(--erro);color:#fff}
+.fc-item{background:var(--cartao);border:1px solid var(--borda);border-radius:12px;margin-bottom:8px;padding:0 14px}
+.fc-item summary{display:flex;justify-content:space-between;gap:10px;padding:12px 0;cursor:pointer;font-weight:600;list-style:none}
+.fc-item summary::-webkit-details-marker{display:none}
+.fc-item[open]{padding-bottom:12px}
+.fc-item .fc-verso{margin-top:0;margin-bottom:10px}
