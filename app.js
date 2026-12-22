@@ -261,7 +261,7 @@ function telaLicao(id) {
 /* ---------- cartão de questão ---------- */
 // modo imediato: corrige ao tocar. modo prova: só marca (correção no fim).
 function cartaoQuestao(x, o = {}) {
-  const q = x.q, el = document.createElement('div'); el.className = 'q';
+  const q = x.q, el = document.createElement('div'); el.className = 'q'; el.dataset.licao = x.licao && x.licao.id || '';
   const tag = o.tag ? `<div class="tag">${esc(o.tag)}</div><br>` : '';
   el.innerHTML = `${tag}<div class="enun">${o.num ? esc(o.num) + '. ' : ''}${q.ce ? '<span class="suave">Julgue: </span>' : ''}${esc(q.t)}</div>` +
     (q.ce ? `<div class="ce"><button class="op" data-v="C">Certo</button><button class="op" data-v="E">Errado</button></div>`
@@ -284,10 +284,31 @@ function corrigir(el, q, v) {
   el.querySelector('.fb').innerHTML = `<div class="coment ${ok ? 'ok' : 'erro'}"><b>${esc(cab)}</b></div>` + (expl ? `<div class="explica"><div class="explica-t">Por quê?</div>${esc(expl)}</div>` : '') +
     (ok ? '' : `<div class="btns"><button class="btn sec" data-fc>+ Criar flashcard desta questão</button></div>`);
   const b = el.querySelector('[data-fc]');
-  if (b) b.addEventListener('click', () => {
-    const certa = q.ce ? resp : LETRAS[q.a] + ') ' + q.o[q.a];
-    RASCUNHO = { f: (q.ce ? 'Certo ou errado? ' : '') + q.t, v: 'Resposta: ' + certa + (expl ? '\n\n' + expl : '') };
-    location.hash = '#/novocartao';
+  if (b) b.addEventListener('click', () => formCartaoAqui(b.parentNode, el.dataset.licao, {
+    f: (q.ce ? 'Certo ou errado? ' : '') + q.t,
+    v: 'Resposta: ' + (q.ce ? resp : LETRAS[q.a] + ') ' + q.o[q.a]) + (expl ? '\n\n' + expl : '')
+  }));
+}
+// cria o cartão ali mesmo, embaixo da questão, sem sair da tela
+function formCartaoAqui(box, licao, r) {
+  const lic = LICOES[licao] && !licao.startsWith('SIM') ? licao : '';
+  const campo = 'width:100%;font:inherit;font-size:15px;padding:9px;border-radius:10px;border:1px solid var(--borda);background:var(--cartao);color:var(--texto);margin:4px 0 10px;resize:vertical';
+  const f = document.createElement('div'); f.className = 'fc-aqui';
+  f.innerHTML = `<div class="explica-t">Novo flashcard</div>
+    <label class="peq suave">Frente (pergunta)</label><textarea rows="3" style="${campo}" data-f></textarea>
+    <label class="peq suave">Verso (resposta)</label><textarea rows="5" style="${campo}" data-v></textarea>
+    <div class="btns" style="margin-top:0"><button class="btn" data-salvar>Salvar cartão</button><button class="btn sec" data-cancelar>Cancelar</button></div>`;
+  box.replaceWith(f);
+  $('[data-f]', f).value = r.f; $('[data-v]', f).value = r.v;
+  const volta = html => { const d = document.createElement('div'); d.className = 'btns'; d.innerHTML = html; f.replaceWith(d); return d; };
+  $('[data-cancelar]', f).addEventListener('click', () => {
+    const d = volta(`<button class="btn sec">+ Criar flashcard desta questão</button>`);
+    d.firstChild.addEventListener('click', () => formCartaoAqui(d, licao, r));
+  });
+  $('[data-salvar]', f).addEventListener('click', () => {
+    const fr = $('[data-f]', f).value.trim(), vs = $('[data-v]', f).value.trim(); if (!fr || !vs) return;
+    D.meus.push({ id: 'meu-' + Date.now(), f: fr, v: vs, licao: lic, c: Date.now() }); salvar();
+    volta(`<div class="coment ok" style="width:100%">✓ Cartão criado. Ele entra na sua revisão de hoje, na aba Cartões.</div>`);
   });
 }
 
